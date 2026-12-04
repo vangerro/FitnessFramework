@@ -11,6 +11,7 @@ export type PlanExercise = {
 };
 
 export type PerformedExercise = {
+  exercise_id: number;
   name: string;
   sets: PrescribedSet[];
 };

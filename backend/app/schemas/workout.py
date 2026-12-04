@@ -90,6 +90,7 @@ class PlanExerciseOut(BaseModel):
 
 
 class PerformedExerciseOut(BaseModel):
+    exercise_id: int
     name: str
     sets: list[TrackedSetOut]
 

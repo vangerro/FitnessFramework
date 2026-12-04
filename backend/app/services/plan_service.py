@@ -76,6 +76,7 @@ def _session_out(session: WorkoutSession, names_by_id: dict[int, str]) -> DaySes
         ordered = sorted(logs, key=lambda item: (item.set_number, item.id))
         exercises.append(
             PerformedExerciseOut(
+                exercise_id=exercise_id,
                 name=names_by_id.get(exercise_id, "Exercise"),
                 sets=[
                     TrackedSetOut(set_number=log.set_number, reps=log.reps, weight=log.weight)
@@ -84,6 +85,45 @@ def _session_out(session: WorkoutSession, names_by_id: dict[int, str]) -> DaySes
             )
         )
     return DaySessionOut(id=session.id, date=session.performed_at.date(), exercises=exercises)
+
+
+def _validate_logged_exercises(day: Workout, exercises: list[dict]) -> dict[int, str]:
+    allowed = {exercise.id: exercise.name for exercise in _active_exercises(day)}
+    seen: set[int] = set()
+    for exercise_in in exercises:
+        exercise_id = exercise_in["exercise_id"]
+        if exercise_id not in allowed:
+            raise ValueError("Exercise is not on this day")
+        if exercise_id in seen:
+            raise ValueError("Exercise was sent more than once")
+        seen.add(exercise_id)
+    return allowed
+
+
+def _replace_set_logs(session: WorkoutSession, exercises: list[dict]) -> None:
+    session.set_logs.clear()
+    for exercise_in in exercises:
+        for index, set_in in enumerate(exercise_in["sets"], start=1):
+            session.set_logs.append(
+                ExerciseSetLog(
+                    exercise_id=exercise_in["exercise_id"],
+                    set_number=index,
+                    reps=int(set_in["reps"]),
+                    weight=Decimal(set_in["weight"]),
+                )
+            )
+
+
+def _get_owned_day(
+    db: Session, *, user_id: int, plan_id: int, day_id: int
+) -> tuple[WorkoutPlan, Workout] | None:
+    plan = get_plan(db, user_id=user_id, plan_id=plan_id)
+    if plan is None:
+        return None
+    day = next((item for item in _active_days(plan) if item.id == day_id), None)
+    if day is None:
+        return None
+    return plan, day
 
 
 def to_plan_out(plan: WorkoutPlan) -> PlanOut:
@@ -278,22 +318,11 @@ def log_day_session(
     performed_on: date,
     exercises: list[dict],
 ) -> DaySessionOut | None:
-    plan = get_plan(db, user_id=user_id, plan_id=plan_id)
-    if plan is None:
+    owned = _get_owned_day(db, user_id=user_id, plan_id=plan_id, day_id=day_id)
+    if owned is None:
         return None
-    day = next((item for item in _active_days(plan) if item.id == day_id), None)
-    if day is None:
-        return None
-
-    allowed = {exercise.id: exercise.name for exercise in _active_exercises(day)}
-    seen: set[int] = set()
-    for exercise_in in exercises:
-        exercise_id = exercise_in["exercise_id"]
-        if exercise_id not in allowed:
-            raise ValueError("Exercise is not on this day")
-        if exercise_id in seen:
-            raise ValueError("Exercise was sent more than once")
-        seen.add(exercise_id)
+    _, day = owned
+    allowed = _validate_logged_exercises(day, exercises)
 
     session = WorkoutSession(
         workout_id=day.id,
@@ -302,21 +331,72 @@ def log_day_session(
     )
     db.add(session)
     db.flush()
-    for exercise_in in exercises:
-        for index, set_in in enumerate(exercise_in["sets"], start=1):
-            session.set_logs.append(
-                ExerciseSetLog(
-                    session_id=session.id,
-                    exercise_id=exercise_in["exercise_id"],
-                    set_number=index,
-                    reps=int(set_in["reps"]),
-                    weight=Decimal(set_in["weight"]),
-                )
-            )
+    _replace_set_logs(session, exercises)
     db.flush()
     result = _session_out(session, allowed)
     db.commit()
     return result
+
+
+def update_day_session(
+    db: Session,
+    *,
+    user_id: int,
+    plan_id: int,
+    day_id: int,
+    session_id: int,
+    performed_on: date,
+    exercises: list[dict],
+) -> DaySessionOut | None:
+    owned = _get_owned_day(db, user_id=user_id, plan_id=plan_id, day_id=day_id)
+    if owned is None:
+        return None
+    _, day = owned
+    session = next(
+        (
+            item
+            for item in day.sessions
+            if item.id == session_id and item.user_id == user_id
+        ),
+        None,
+    )
+    if session is None:
+        return None
+
+    allowed = _validate_logged_exercises(day, exercises)
+    session.performed_at = datetime.combine(performed_on, time.min)
+    _replace_set_logs(session, exercises)
+    db.flush()
+    result = _session_out(session, allowed)
+    db.commit()
+    return result
+
+
+def delete_day_session(
+    db: Session,
+    *,
+    user_id: int,
+    plan_id: int,
+    day_id: int,
+    session_id: int,
+) -> bool:
+    owned = _get_owned_day(db, user_id=user_id, plan_id=plan_id, day_id=day_id)
+    if owned is None:
+        return False
+    _, day = owned
+    session = next(
+        (
+            item
+            for item in day.sessions
+            if item.id == session_id and item.user_id == user_id
+        ),
+        None,
+    )
+    if session is None:
+        return False
+    db.delete(session)
+    db.commit()
+    return True
 
 
 def _week_start(anchor: date) -> date:

@@ -19,6 +19,8 @@ import {
   parseReps,
   parseWeight,
   planToDraft,
+  type DaySession,
+  type PlanDay,
   type PlanDetail,
   type PlanDraft,
   type PlanSummary,
@@ -28,12 +30,30 @@ import {
 type ActualSet = { reps: string; weight: string };
 type ActualExercise = { exerciseId: number; name: string; sets: ActualSet[] };
 
+function actualsFromDay(day: PlanDay, session?: DaySession | null): ActualExercise[] {
+  const logged = new Map(
+    (session?.exercises ?? []).map((exercise) => [exercise.exercise_id, exercise.sets])
+  );
+  return day.exercises.map((exercise) => {
+    const sets = logged.get(exercise.id) ?? exercise.sets;
+    return {
+      exerciseId: exercise.id,
+      name: exercise.name,
+      sets: sets.map((set) => ({
+        reps: String(set.reps),
+        weight: String(Number(set.weight)),
+      })),
+    };
+  });
+}
+
 export default function PlansSection() {
   const queryClient = useQueryClient();
   const [selectedPlanId, setSelectedPlanId] = useState<number | null>(null);
   const [editor, setEditor] = useState<PlanDraft | null>(null);
   const [editingExisting, setEditingExisting] = useState(false);
   const [trackingDayId, setTrackingDayId] = useState<number | null>(null);
+  const [editingSessionId, setEditingSessionId] = useState<number | null>(null);
   const [trackDate, setTrackDate] = useState(todayIsoDate);
   const [actuals, setActuals] = useState<ActualExercise[]>([]);
 
@@ -67,6 +87,11 @@ export default function PlansSection() {
     }
   };
 
+  const closeTracking = () => {
+    setTrackingDayId(null);
+    setEditingSessionId(null);
+  };
+
   const savePlan = useMutation({
     mutationFn: async (draft: PlanDraft) => {
       const payload = draftToPayload(draft);
@@ -89,37 +114,55 @@ export default function PlansSection() {
     },
     onSuccess: async () => {
       setSelectedPlanId(null);
-      setTrackingDayId(null);
+      closeTracking();
       setEditor(null);
       await refresh();
     },
   });
 
-  const logSession = useMutation({
+  const sessionPayload = () => ({
+    date: trackDate,
+    exercises: actuals.map((exercise) => ({
+      exercise_id: exercise.exerciseId,
+      sets: exercise.sets.map((set) => ({
+        reps: parseReps(set.reps),
+        weight: parseWeight(set.weight),
+      })),
+    })),
+  });
+
+  const saveSession = useMutation({
     mutationFn: async () => {
       if (selectedPlanId === null || trackingDayId === null) return null;
-      return (
-        await api.post(`/workouts/plans/${selectedPlanId}/days/${trackingDayId}/sessions`, {
-          date: trackDate,
-          exercises: actuals.map((exercise) => ({
-            exercise_id: exercise.exerciseId,
-            sets: exercise.sets.map((set) => ({
-              reps: parseReps(set.reps),
-              weight: parseWeight(set.weight),
-            })),
-          })),
-        })
-      ).data;
+      const path = `/workouts/plans/${selectedPlanId}/days/${trackingDayId}/sessions`;
+      if (editingSessionId !== null) {
+        return (await api.put(`${path}/${editingSessionId}`, sessionPayload())).data;
+      }
+      return (await api.post(path, sessionPayload())).data;
     },
     onSuccess: async () => {
-      setTrackingDayId(null);
+      closeTracking();
+      await refresh();
+    },
+  });
+
+  const deleteSession = useMutation({
+    mutationFn: async () => {
+      if (selectedPlanId === null || trackingDayId === null || editingSessionId === null) {
+        return;
+      }
+      await api.delete(
+        `/workouts/plans/${selectedPlanId}/days/${trackingDayId}/sessions/${editingSessionId}`
+      );
+    },
+    onSuccess: async () => {
+      closeTracking();
       await refresh();
     },
   });
 
   const plan = planQuery.data;
-  const trackingDay = plan?.days.find((day) => day.id === trackingDayId) ?? null;
-  const canLog = useMemo(() => {
+  const canSaveSession = useMemo(() => {
     if (!trackDate || actuals.length === 0) return false;
     return actuals.every(
       (exercise) =>
@@ -128,22 +171,24 @@ export default function PlansSection() {
     );
   }, [actuals, trackDate]);
 
-  const openTracking = (dayId: number) => {
+  const openNewSession = (dayId: number) => {
     const day = plan?.days.find((item) => item.id === dayId);
     if (!day) return;
     setEditor(null);
     setTrackingDayId(dayId);
+    setEditingSessionId(null);
     setTrackDate(todayIsoDate());
-    setActuals(
-      day.exercises.map((exercise) => ({
-        exerciseId: exercise.id,
-        name: exercise.name,
-        sets: exercise.sets.map((set) => ({
-          reps: String(set.reps),
-          weight: String(Number(set.weight)),
-        })),
-      }))
-    );
+    setActuals(actualsFromDay(day));
+  };
+
+  const openEditSession = (dayId: number, session: DaySession) => {
+    const day = plan?.days.find((item) => item.id === dayId);
+    if (!day) return;
+    setEditor(null);
+    setTrackingDayId(dayId);
+    setEditingSessionId(session.id);
+    setTrackDate(session.date);
+    setActuals(actualsFromDay(day, session));
   };
 
   return (
@@ -163,7 +208,7 @@ export default function PlansSection() {
             onClick={() => {
               setEditor(blankPlan());
               setEditingExisting(false);
-              setTrackingDayId(null);
+              closeTracking();
             }}
           >
             New plan
@@ -183,7 +228,7 @@ export default function PlansSection() {
                 onClick={() => {
                   setSelectedPlanId(item.id);
                   setEditor(null);
-                  setTrackingDayId(null);
+                  closeTracking();
                 }}
                 className={
                   selectedPlanId === item.id
@@ -235,7 +280,7 @@ export default function PlansSection() {
                 onClick={() => {
                   setEditor(planToDraft(plan));
                   setEditingExisting(true);
-                  setTrackingDayId(null);
+                  closeTracking();
                 }}
               >
                 Edit plan
@@ -257,18 +302,19 @@ export default function PlansSection() {
 
             {plan.days.map((day) => {
               const open = trackingDayId === day.id;
+              const editing = open && editingSessionId !== null;
               return (
                 <div key={day.id} className="rounded border border-zinc-800 bg-zinc-950 p-3">
                   <button
                     type="button"
                     className="flex w-full items-center justify-between gap-3 text-left"
-                    onClick={() => (open ? setTrackingDayId(null) : openTracking(day.id))}
+                    onClick={() => (open && !editingSessionId ? closeTracking() : openNewSession(day.id))}
                   >
                     <span className="text-sm font-medium text-zinc-100">
                       Day {day.day_number}: {day.name}
                     </span>
                     <span className="text-xs text-zinc-400">
-                      {open ? "Close" : "Log weights"}
+                      {open && !editingSessionId ? "Close" : "Log weights"}
                     </span>
                   </button>
                   <div className="mt-2 space-y-1">
@@ -284,9 +330,12 @@ export default function PlansSection() {
                       className="mt-4 space-y-4 border-t border-zinc-800 pt-4"
                       onSubmit={(event) => {
                         event.preventDefault();
-                        logSession.mutate();
+                        saveSession.mutate();
                       }}
                     >
+                      <p className="text-sm text-zinc-300">
+                        {editing ? "Edit session" : "New session"}
+                      </p>
                       <TextField
                         label="Date"
                         type="date"
@@ -356,26 +405,68 @@ export default function PlansSection() {
                           ))}
                         </div>
                       ))}
-                      <FormButton type="submit" className="!w-auto" loading={logSession.isPending} disabled={!canLog}>
-                        Save session
-                      </FormButton>
-                      {logSession.isError ? (
-                        <p className="text-sm text-red-300">{getApiErrorMessage(logSession.error)}</p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <FormButton
+                          type="submit"
+                          className="!w-auto"
+                          loading={saveSession.isPending}
+                          disabled={!canSaveSession}
+                        >
+                          {editing ? "Update session" : "Save session"}
+                        </FormButton>
+                        {editing ? (
+                          <button
+                            type="button"
+                            className="text-sm text-red-300 hover:text-red-200"
+                            disabled={deleteSession.isPending}
+                            onClick={() => {
+                              if (!window.confirm("Delete this logged session?")) return;
+                              deleteSession.mutate();
+                            }}
+                          >
+                            {deleteSession.isPending ? "Deleting..." : "Delete session"}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="text-sm text-zinc-400 hover:text-zinc-200"
+                          onClick={closeTracking}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      {saveSession.isError ? (
+                        <p className="text-sm text-red-300">{getApiErrorMessage(saveSession.error)}</p>
+                      ) : null}
+                      {deleteSession.isError ? (
+                        <p className="text-sm text-red-300">{getApiErrorMessage(deleteSession.error)}</p>
                       ) : null}
                     </form>
                   ) : null}
 
                   {day.sessions.length ? (
                     <div className="mt-3 space-y-1 border-t border-zinc-800 pt-3">
-                      {day.sessions.map((session) => (
-                        <p key={session.id} className="text-xs text-zinc-400">
-                          {session.date}
-                          {": "}
-                          {session.exercises
-                            .map((exercise) => `${exercise.name} ${formatSets(exercise.sets)}`)
-                            .join(" · ")}
-                        </p>
-                      ))}
+                      {day.sessions.map((session) => {
+                        const active = editingSessionId === session.id;
+                        return (
+                          <button
+                            key={session.id}
+                            type="button"
+                            className={
+                              active
+                                ? "block w-full text-left text-xs text-brand"
+                                : "block w-full text-left text-xs text-zinc-400 hover:text-zinc-200"
+                            }
+                            onClick={() => openEditSession(day.id, session)}
+                          >
+                            {session.date}
+                            {": "}
+                            {session.exercises
+                              .map((exercise) => `${exercise.name} ${formatSets(exercise.sets)}`)
+                              .join(" · ")}
+                          </button>
+                        );
+                      })}
                     </div>
                   ) : null}
                 </div>

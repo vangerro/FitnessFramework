@@ -24,7 +24,7 @@ Trainers juggle many clients across spreadsheets, messages, and ad-hoc notes. It
 
 ## Core loop
 
-1. Client logs weight and circumference on the Tracking tab, and keeps a training plan on the Plans tab. A plan is a list of days. Each day has exercises with target sets, reps, and weight. Tapping a day logs the weights actually lifted. The Plans tab compares this week with last week.
+1. Client logs weight and circumference on the Tracking tab, and keeps a training plan on the Plans tab. A plan is a list of days. Each day has exercises with target sets, reps, and weight. Tapping a day logs the weights actually lifted; tapping a logged session opens it for edit or delete. The Plans tab compares this week with last week.
 2. Trainer reviews progress on a dedicated dashboard (charts and summaries).
 3. Trainer adapts programming and coaching based on trends.
 
@@ -48,7 +48,7 @@ Trainers juggle many clients across spreadsheets, messages, and ad-hoc notes. It
 - [ ] Trainer UI: request inbox, client list, per-client detail with charts
 - [x] iPhone home-screen logging for weight and circumference
 - [x] Tracking tab: weight and circumference on one screen
-- [x] Plans tab: days with target sets, session logging, and a weekly comparison
+- [x] Plans tab: days with target sets, session logging (edit/delete), and a weekly comparison
 - [x] Trainers use the same Tracking and Plans tabs, plus Clients
 
 ### iPhone home screen
@@ -66,7 +66,7 @@ Clients log **weight (kg)** and **circumference** from the same website, added t
 | Weight entries | Read/write own | Read linked clients |
 | Circumference (chest, waist, arms, shoulders, legs, calves; each optional) | Read/write own | Read linked clients |
 | Workout plans (days, exercises, target sets and weights) | Read/write own | Read linked clients |
-| Logged sessions (weights lifted on a plan day) | Read/write own | Read linked clients |
+| Logged sessions (weights lifted on a plan day; edit or delete after logging) | Read/write own | Read linked clients |
 
 ### Principles
 

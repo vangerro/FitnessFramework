@@ -119,6 +119,58 @@ def log_plan_day(
     return session
 
 
+@router.put(
+    "/plans/{plan_id}/days/{day_id}/sessions/{session_id}",
+    response_model=DaySessionOut,
+)
+def update_plan_day_session(
+    plan_id: int,
+    day_id: int,
+    session_id: int,
+    payload: DaySessionCreate,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        session = plan_service.update_day_session(
+            db,
+            user_id=current_user.id,
+            plan_id=plan_id,
+            day_id=day_id,
+            session_id=session_id,
+            performed_on=payload.date,
+            exercises=[exercise.model_dump() for exercise in payload.exercises],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    if session is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    return session
+
+
+@router.delete(
+    "/plans/{plan_id}/days/{day_id}/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_plan_day_session(
+    plan_id: int,
+    day_id: int,
+    session_id: int,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ok = plan_service.delete_day_session(
+        db,
+        user_id=current_user.id,
+        plan_id=plan_id,
+        day_id=day_id,
+        session_id=session_id,
+    )
+    if not ok:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("", response_model=WorkoutOut)
 def create_new_workout(
     payload: WorkoutCreate,
