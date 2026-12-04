@@ -10,7 +10,7 @@ export default function FormButton(
     <button
       disabled={disabled || loading}
       className={[
-        "w-full rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60",
+        "w-full rounded bg-white px-4 py-2 text-sm font-medium text-brand hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60",
         className ?? "",
       ].join(" ")}
       {...rest}

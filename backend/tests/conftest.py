@@ -9,6 +9,7 @@ from app.core.database import get_db
 
 # Ensure all ORM models are imported so Base.metadata includes their tables.
 from app.models.user import User  # noqa: F401
+from app.models.trainer_client_link import TrainerClientLink  # noqa: F401
 from app.models.workout import Workout  # noqa: F401
 from app.models.exercise import Exercise  # noqa: F401
 from app.models.workout_plan import WorkoutPlan  # noqa: F401

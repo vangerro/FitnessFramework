@@ -1,0 +1,22 @@
+---
+description: Product vision and scope — read docs/PRODUCT.md before feature work
+alwaysApply: true
+---
+
+# Product vision (single source of truth)
+
+Before implementing or changing **product behavior**, read [docs/PRODUCT.md](docs/PRODUCT.md) and align with it.
+
+## Rules
+
+1. **Follow the doc** — MVP scope, personas, connection model, and data access rules in `docs/PRODUCT.md` govern what we build.
+2. **Update the doc** — When adding or changing product-facing behavior, update `docs/PRODUCT.md` in the same change (or immediately after). Mark MVP checklist items and status log as needed.
+3. **Defer out-of-scope work** — Features listed under **Later** in the doc are not in scope unless the doc is updated first (e.g. calorie sync, equipment integrations, billing).
+4. **B2B focus** — Prioritize trainer workflows (client overview, connection management) over generic consumer-only features when trade-offs arise.
+
+## Quick reference
+
+- **Mission:** Making the world a fitter place.
+- **Buyer:** Fitness trainers (B2B).
+- **Dual role:** Users can self-track and be trainers via `trainer_username`.
+- **Connect:** Client sends request by trainer username; trainer accepts.

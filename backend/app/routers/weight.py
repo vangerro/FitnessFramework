@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -34,3 +34,21 @@ def list_weights(current_user=Depends(get_current_user), db: Session = Depends(g
         .order_by(Weight.date.asc(), Weight.id.asc())
         .all()
     )
+
+
+@router.delete("/{weight_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_weight(
+    weight_id: int,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    entry = (
+        db.query(Weight)
+        .filter(Weight.user_id == current_user.id, Weight.id == weight_id)
+        .first()
+    )
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Weight entry not found")
+    db.delete(entry)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

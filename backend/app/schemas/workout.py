@@ -1,83 +1,155 @@
-from datetime import date, datetime
-from pydantic import BaseModel, ConfigDict, Field
+from datetime import date
+from decimal import Decimal
 
-from app.schemas.exercise import (
-    ExerciseOut,
-    ExerciseSetLogCreate,
-    ExerciseSetLogOut,
-    ExerciseSetTargetOut,
-    ExerciseSetTargetUpdate,
-)
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class TrackedSetIn(BaseModel):
+    reps: int = Field(ge=1, le=100)
+    weight: Decimal = Field(ge=0, le=1000)
+
+
+class TrackedExerciseIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    sets: list[TrackedSetIn] = Field(min_length=1, max_length=20)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Exercise name is required")
+        return cleaned
 
 
 class WorkoutCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=120)
     date: date
+    exercises: list[TrackedExerciseIn] = Field(min_length=1, max_length=30)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Workout name is required")
+        return cleaned
+
+
+class TrackedSetOut(BaseModel):
+    set_number: int
+    reps: int
+    weight: Decimal
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class TrackedExerciseOut(BaseModel):
+    id: int
+    name: str
+    sets: list[TrackedSetOut]
 
 
 class WorkoutOut(BaseModel):
     id: int
     name: str
     date: date
-    plan_id: int | None = None
-    day_number: int | None = None
-
-    model_config = ConfigDict(from_attributes=True)
+    exercises: list[TrackedExerciseOut] = Field(default_factory=list)
 
 
-class WorkoutDetailOut(BaseModel):
+class PlanDayIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    exercises: list[TrackedExerciseIn] = Field(min_length=1, max_length=20)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Day name is required")
+        return cleaned
+
+
+class PlanWrite(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    days: list[PlanDayIn] = Field(min_length=1, max_length=7)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Plan name is required")
+        return cleaned
+
+
+class PlanExerciseOut(BaseModel):
     id: int
     name: str
+    sets: list[TrackedSetOut]
+
+
+class PerformedExerciseOut(BaseModel):
+    name: str
+    sets: list[TrackedSetOut]
+
+
+class DaySessionOut(BaseModel):
+    id: int
     date: date
-    exercises: list[ExerciseOut] = Field(default_factory=list)
-
-    model_config = ConfigDict(from_attributes=True)
+    exercises: list[PerformedExerciseOut]
 
 
-class WorkoutPlanOut(BaseModel):
+class PlanDayOut(BaseModel):
     id: int
     name: str
-    created_at: datetime
-    updated_at: datetime
-    workout_count: int = Field(ge=0)
-
-    model_config = ConfigDict(from_attributes=True)
+    day_number: int
+    exercises: list[PlanExerciseOut]
+    sessions: list[DaySessionOut] = Field(default_factory=list)
 
 
-class WorkoutPlanDetailOut(BaseModel):
+class PlanSummaryOut(BaseModel):
     id: int
     name: str
-    created_at: datetime
-    updated_at: datetime
-    workouts: list[WorkoutDetailOut] = Field(default_factory=list)
-    recent_sessions: list["WorkoutSessionOut"] = Field(default_factory=list)
-
-    model_config = ConfigDict(from_attributes=True)
+    day_count: int
 
 
-class WorkoutPlanRenameRequest(BaseModel):
-    name: str = Field(min_length=1)
-
-
-class WorkoutSessionCreateRequest(BaseModel):
-    set_logs: list[ExerciseSetLogCreate] = Field(default_factory=list)
-
-
-class ExerciseSetTargetsReplaceRequest(BaseModel):
-    targets: list[ExerciseSetTargetUpdate] = Field(default_factory=list)
-
-
-class WorkoutSessionOut(BaseModel):
+class PlanOut(BaseModel):
     id: int
-    workout_id: int
-    user_id: int
-    performed_at: datetime
-    set_logs: list[ExerciseSetLogOut] = Field(default_factory=list)
-
-    model_config = ConfigDict(from_attributes=True)
+    name: str
+    days: list[PlanDayOut]
 
 
-class ExerciseSetTargetsReplaceOut(BaseModel):
+class LoggedExerciseIn(BaseModel):
     exercise_id: int
-    targets: list[ExerciseSetTargetOut] = Field(default_factory=list)
+    sets: list[TrackedSetIn] = Field(min_length=1, max_length=20)
 
+
+class DaySessionCreate(BaseModel):
+    date: date
+    exercises: list[LoggedExerciseIn] = Field(min_length=1, max_length=20)
+
+
+class ExerciseWeekStats(BaseModel):
+    sessions: int = 0
+    top_weight: Decimal | None = None
+    volume: Decimal = Decimal("0")
+
+
+class ExerciseWeekReview(BaseModel):
+    name: str
+    this_week: ExerciseWeekStats
+    last_week: ExerciseWeekStats
+
+
+class LoggedDayReview(BaseModel):
+    date: date
+    plan_name: str | None = None
+    day_name: str
+
+
+class WeekReviewOut(BaseModel):
+    week_start: date
+    week_end: date
+    logged_days: list[LoggedDayReview]
+    exercises: list[ExerciseWeekReview]

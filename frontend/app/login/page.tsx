@@ -23,7 +23,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     const token = getToken();
-    if (token) router.replace("/dashboard");
+    if (token) router.replace("/tracking");
   }, [router]);
 
   const mutation = useMutation({
@@ -33,7 +33,7 @@ export default function LoginPage() {
     },
     onSuccess: (data) => {
       setToken(data.access_token);
-      router.replace("/dashboard");
+      router.replace("/tracking");
     },
   });
 

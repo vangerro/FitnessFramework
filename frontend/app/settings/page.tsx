@@ -7,12 +7,14 @@ import ProtectedRoute from "../../components/ProtectedRoute";
 import { api } from "../../lib/api";
 import NumberField from "../../components/Forms/NumberField";
 import FormButton from "../../components/Forms/FormButton";
+import Link from "next/link";
 
 type UserMe = {
   id: number;
   email: string;
   height_cm: number | null;
   age: number | null;
+  trainer_username?: string | null;
 };
 
 export default function SettingsPage() {
@@ -54,7 +56,14 @@ function SettingsContent() {
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-semibold">Settings</h1>
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold">Settings</h1>
+        {meQuery.data?.trainer_username ? (
+          <Link href="/settings/trainer" className="text-sm text-zinc-300 hover:text-white">
+            Trainer settings
+          </Link>
+        ) : null}
+      </div>
 
       {meQuery.isLoading ? (
         <p className="text-sm text-zinc-300">Loading...</p>

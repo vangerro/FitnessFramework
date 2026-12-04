@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, ForeignKey, String, Numeric
+from sqlalchemy import Boolean, Column, Integer, ForeignKey, String, Numeric, text
 from sqlalchemy.orm import relationship
 
 from app.db.base import Base
@@ -11,6 +11,7 @@ class Exercise(Base):
     workout_id = Column(Integer, ForeignKey("workouts.id"), nullable=False, index=True)
 
     name = Column(String, nullable=False)
+    archived = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     sets = Column(Integer, nullable=False)
     reps = Column(Integer, nullable=False)
     weight = Column(Numeric(10, 2), nullable=False)

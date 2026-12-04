@@ -14,16 +14,20 @@ import FormButton from "../../components/Forms/FormButton";
 type RegisterPayload = {
   email: string;
   password: string;
+  trainer_username?: string;
+  display_name?: string | null;
 };
 
 export default function RegisterPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [role, setRole] = useState<"client" | "trainer">("client");
+  const [trainerUsername, setTrainerUsername] = useState("");
 
   useEffect(() => {
     const token = getToken();
-    if (token) router.replace("/dashboard");
+    if (token) router.replace("/tracking");
   }, [router]);
 
   const mutation = useMutation({
@@ -44,9 +48,41 @@ export default function RegisterPage() {
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          mutation.mutate({ email: email.trim(), password });
+          const payload: RegisterPayload = { email: email.trim(), password };
+          if (role === "trainer") {
+            payload.trainer_username = trainerUsername.trim().toLowerCase();
+            payload.display_name = null;
+          }
+          mutation.mutate(payload);
         }}
       >
+        <div className="rounded border border-zinc-800 bg-zinc-900 p-1">
+          <div className="grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              onClick={() => setRole("client")}
+              className={
+                role === "client"
+                  ? "rounded bg-zinc-800 px-3 py-2 text-sm font-medium text-zinc-100"
+                  : "rounded px-3 py-2 text-sm text-zinc-300 hover:text-white"
+              }
+            >
+              Client
+            </button>
+            <button
+              type="button"
+              onClick={() => setRole("trainer")}
+              className={
+                role === "trainer"
+                  ? "rounded bg-zinc-800 px-3 py-2 text-sm font-medium text-zinc-100"
+                  : "rounded px-3 py-2 text-sm text-zinc-300 hover:text-white"
+              }
+            >
+              Trainer
+            </button>
+          </div>
+        </div>
+
         <TextField
           label="Email"
           value={email}
@@ -65,6 +101,21 @@ export default function RegisterPage() {
           required
         />
 
+        {role === "trainer" ? (
+          <div>
+            <TextField
+              label="Trainer username"
+              value={trainerUsername}
+              placeholder="e.g. coach_maria"
+              onChange={(e) => setTrainerUsername(e.target.value)}
+              required
+            />
+            <p className="mt-2 text-xs text-zinc-400">
+              Allowed: lowercase letters, numbers, underscores (3–30 chars).
+            </p>
+          </div>
+        ) : null}
+
         {mutation.isError ? (
           <p className="text-sm text-red-300">{getApiErrorMessage(mutation.error)}</p>
         ) : null}
@@ -72,7 +123,7 @@ export default function RegisterPage() {
         <FormButton
           type="submit"
           loading={mutation.isPending}
-          disabled={!email || !password}
+          disabled={!email || !password || (role === "trainer" && !trainerUsername.trim())}
         >
           Create account
         </FormButton>

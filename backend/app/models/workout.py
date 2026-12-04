@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Date, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Column, Date, ForeignKey, Integer, String, text
 from sqlalchemy.orm import relationship
 from app.db.base import Base
 
@@ -11,6 +11,7 @@ class Workout(Base):
     day_number = Column(Integer, nullable=True)
     name = Column(String, nullable=False)
     date = Column(Date, nullable=False, index=True)
+    archived = Column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     # Eager-load exercises for detailed workout views.
     # Cascade delete ensures exercises are removed when the workout is removed.

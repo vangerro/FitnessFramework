@@ -10,7 +10,7 @@ export default function HomePage() {
 
   useEffect(() => {
     const token = getToken();
-    if (token) router.replace("/dashboard");
+    if (token) router.replace("/tracking");
     else router.replace("/login");
   }, [router]);
 

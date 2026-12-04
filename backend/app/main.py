@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 
 from app.core.database import engine
 from app.db.base import Base
-from app.routers import auth, users, weight, body_measurement, workouts
+from app.routers import auth, users, weight, body_measurement, workouts, trainer
 
 
 def _import_models() -> None:
@@ -16,6 +16,7 @@ def _import_models() -> None:
     import app.models.exercise_set_log  # noqa: F401
     import app.models.exercise_set_target  # noqa: F401
     import app.models.user  # noqa: F401
+    import app.models.trainer_client_link  # noqa: F401
     import app.models.weight  # noqa: F401
     import app.models.workout  # noqa: F401
     import app.models.workout_plan  # noqa: F401
@@ -28,15 +29,34 @@ def _ensure_workout_tracking_schema() -> None:
     Base.metadata.create_all(bind=engine)
 
     inspector = inspect(engine)
+    statements: list[str] = []
     if "workouts" not in inspector.get_table_names():
+        if "body_measurements" in inspector.get_table_names():
+            _ensure_measurement_columns(inspector, statements)
+        if statements:
+            with engine.begin() as connection:
+                for statement in statements:
+                    connection.execute(text(statement))
         return
 
-    existing_columns = {column["name"] for column in inspector.get_columns("workouts")}
-    statements: list[str] = []
-    if "plan_id" not in existing_columns:
+    workout_columns = {column["name"] for column in inspector.get_columns("workouts")}
+    if "plan_id" not in workout_columns:
         statements.append("ALTER TABLE workouts ADD COLUMN plan_id INTEGER")
-    if "day_number" not in existing_columns:
+    if "day_number" not in workout_columns:
         statements.append("ALTER TABLE workouts ADD COLUMN day_number INTEGER")
+    if "archived" not in workout_columns:
+        statements.append(
+            "ALTER TABLE workouts ADD COLUMN archived BOOLEAN NOT NULL DEFAULT FALSE"
+        )
+    if "exercises" in inspector.get_table_names():
+        exercise_columns = {column["name"] for column in inspector.get_columns("exercises")}
+        if "archived" not in exercise_columns:
+            statements.append(
+                "ALTER TABLE exercises ADD COLUMN archived BOOLEAN NOT NULL DEFAULT FALSE"
+            )
+
+    if "body_measurements" in inspector.get_table_names():
+        _ensure_measurement_columns(inspector, statements)
 
     if not statements:
         return
@@ -46,33 +66,61 @@ def _ensure_workout_tracking_schema() -> None:
             connection.execute(text(statement))
 
 
-def _backfill_exercise_targets() -> None:
-    """Ensure each exercise has per-set targets for planning defaults."""
-    insert_sql = """
-    INSERT INTO exercise_set_targets (exercise_id, set_number, planned_reps, planned_weight)
-    SELECT
-        e.id,
-        nums.set_number,
-        e.reps,
-        e.weight
-    FROM exercises e
-    JOIN (
-        SELECT 1 AS set_number UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL
-        SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL
-        SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11 UNION ALL SELECT 12
-    ) nums ON nums.set_number <= e.sets
-    LEFT JOIN exercise_set_targets t
-        ON t.exercise_id = e.id AND t.set_number = nums.set_number
-    WHERE t.id IS NULL
-    """
+def _ensure_measurement_columns(inspector, statements: list[str]) -> None:
+    columns = {column["name"]: column for column in inspector.get_columns("body_measurements")}
+    missing = [name for name in ("shoulder", "legs", "calves") if name not in columns]
+    locked = [
+        name
+        for name in ("chest", "waist", "arms")
+        if name in columns and columns[name].get("nullable") is False
+    ]
+    if engine.dialect.name == "sqlite" and locked:
+        _rebuild_sqlite_measurements(columns)
+        return
+    for name in missing:
+        statements.append(f"ALTER TABLE body_measurements ADD COLUMN {name} NUMERIC(5, 2)")
+    if engine.dialect.name != "postgresql":
+        return
+    for name in locked:
+        statements.append(f"ALTER TABLE body_measurements ALTER COLUMN {name} DROP NOT NULL")
+
+
+def _rebuild_sqlite_measurements(columns: dict) -> None:
+    present = [name for name in ("chest", "waist", "arms", "shoulder", "legs", "calves") if name in columns]
+    copied = ", ".join(present)
     with engine.begin() as connection:
-        connection.execute(text(insert_sql))
+        connection.execute(text("DROP TABLE IF EXISTS body_measurements_new"))
+        connection.execute(
+            text(
+                """
+                CREATE TABLE body_measurements_new (
+                    id INTEGER PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    date DATE NOT NULL,
+                    chest NUMERIC(5, 2),
+                    waist NUMERIC(5, 2),
+                    arms NUMERIC(5, 2),
+                    shoulder NUMERIC(5, 2),
+                    legs NUMERIC(5, 2),
+                    calves NUMERIC(5, 2)
+                )
+                """
+            )
+        )
+        connection.execute(
+            text(
+                f"INSERT INTO body_measurements_new (id, user_id, date, {copied}) "
+                f"SELECT id, user_id, date, {copied} FROM body_measurements"
+            )
+        )
+        connection.execute(text("DROP TABLE body_measurements"))
+        connection.execute(text("ALTER TABLE body_measurements_new RENAME TO body_measurements"))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_body_measurements_id ON body_measurements (id)"))
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _ensure_workout_tracking_schema()
-    _backfill_exercise_targets()
     if os.getenv("AUTO_CREATE_SCHEMA", "").lower() in ("1", "true", "yes"):
         _import_models()
         Base.metadata.create_all(bind=engine)
@@ -86,6 +134,7 @@ app.include_router(users.router, prefix="/users", tags=["users"])
 app.include_router(weight.router, prefix="/weight", tags=["weight"])
 app.include_router(body_measurement.router, prefix="/measurements", tags=["body_measurements"])
 app.include_router(workouts.router, prefix="/workouts", tags=["workouts"])
+app.include_router(trainer.router, prefix="/trainer", tags=["trainer"])
 
 @app.get("/health")
 def health():

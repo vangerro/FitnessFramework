@@ -57,6 +57,57 @@ def test_add_measurement_and_fetch(client):
     assert Decimal(str(data[0]["chest"])) == Decimal("100.0")
 
 
+def test_measurement_fields_are_optional(client):
+    register_user(client, email="partial@example.com", password="123456")
+    token = login_user(client, email="partial@example.com", password="123456")
+
+    created = client.post(
+        "/measurements",
+        headers=auth_headers(token),
+        json={"shoulder": "120", "calves": "38.5", "date": "2026-04-01"},
+    )
+    assert created.status_code == 200
+    body = created.json()
+    assert body["chest"] is None
+    assert body["waist"] is None
+    assert body["arms"] is None
+    assert Decimal(str(body["shoulder"])) == Decimal("120")
+    assert Decimal(str(body["calves"])) == Decimal("38.5")
+
+    empty = client.post(
+        "/measurements",
+        headers=auth_headers(token),
+        json={"date": "2026-04-02"},
+    )
+    assert empty.status_code == 422
+
+
+def test_delete_measurement(client):
+    register_user(client, email="delm@example.com", password="123456")
+    token = login_user(client, email="delm@example.com", password="123456")
+    other = login_user(
+        client,
+        email=register_user(client, email="delm2@example.com", password="123456")["email"],
+        password="123456",
+    )
+    created = client.post(
+        "/measurements",
+        headers=auth_headers(token),
+        json={"legs": "55", "date": "2026-04-03"},
+    ).json()
+
+    assert (
+        client.delete(f"/measurements/{created['id']}", headers=auth_headers(other)).status_code
+        == 404
+    )
+    deleted = client.delete(
+        f"/measurements/{created['id']}", headers=auth_headers(token)
+    )
+    assert deleted.status_code == 204
+    listed = client.get("/measurements", headers=auth_headers(token))
+    assert listed.json() == []
+
+
 def test_measurements_require_auth(client):
     resp = client.get("/measurements")
     assert resp.status_code == 401

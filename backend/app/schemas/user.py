@@ -3,6 +3,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 class UserCreate(BaseModel):
     email: EmailStr
     password: str
+    trainer_username: str | None = None
+    display_name: str | None = None
 
 
 class UserOut(BaseModel):
@@ -10,6 +12,8 @@ class UserOut(BaseModel):
     email: EmailStr
     height_cm: float | None = None
     age: int | None = None
+    trainer_username: str | None = None
+    display_name: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

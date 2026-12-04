@@ -1,0 +1,10 @@
+__pycache__
+*.py[cod]
+*.db
+.env
+.venv
+venv
+tests
+.pytest_cache
+_alembic_temp.db
+alembic.ini.bak
