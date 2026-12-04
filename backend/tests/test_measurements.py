@@ -82,6 +82,28 @@ def test_measurement_fields_are_optional(client):
     assert empty.status_code == 422
 
 
+def test_update_measurement(client):
+    register_user(client, email="editm@example.com", password="123456")
+    token = login_user(client, email="editm@example.com", password="123456")
+    created = client.post(
+        "/measurements",
+        headers=auth_headers(token),
+        json={"legs": "55", "waist": "80", "date": "2026-04-03"},
+    ).json()
+
+    updated = client.put(
+        f"/measurements/{created['id']}",
+        headers=auth_headers(token),
+        json={"legs": "56.5", "chest": "100", "date": "2026-04-04"},
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert Decimal(str(body["legs"])) == Decimal("56.5")
+    assert Decimal(str(body["chest"])) == Decimal("100")
+    assert body["waist"] is None
+    assert body["date"] == "2026-04-04"
+
+
 def test_delete_measurement(client):
     register_user(client, email="delm@example.com", password="123456")
     token = login_user(client, email="delm@example.com", password="123456")

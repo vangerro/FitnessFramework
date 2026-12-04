@@ -52,6 +52,28 @@ def test_add_weight_and_fetch_sorted(client):
     assert Decimal(str(data[0]["weight"])) == Decimal("79.50")
 
 
+def test_update_weight(client):
+    register_user(client, email="editwt@example.com", password="123456")
+    token = login_user(client, email="editwt@example.com", password="123456")
+    created = client.post(
+        "/weight",
+        headers=auth_headers(token),
+        json={"weight": "80.00", "date": "2026-03-20"},
+    ).json()
+
+    updated = client.put(
+        f"/weight/{created['id']}",
+        headers=auth_headers(token),
+        json={"weight": "79.25", "date": "2026-03-21"},
+    )
+    assert updated.status_code == 200
+    assert Decimal(str(updated.json()["weight"])) == Decimal("79.25")
+    assert updated.json()["date"] == "2026-03-21"
+
+    listed = client.get("/weight", headers=auth_headers(token))
+    assert Decimal(str(listed.json()[0]["weight"])) == Decimal("79.25")
+
+
 def test_delete_weight(client):
     register_user(client, email="delwt@example.com", password="123456")
     token = login_user(client, email="delwt@example.com", password="123456")

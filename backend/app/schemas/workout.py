@@ -131,26 +131,45 @@ class DaySessionCreate(BaseModel):
     exercises: list[LoggedExerciseIn] = Field(min_length=1, max_length=20)
 
 
+class ExerciseSetsUpdate(BaseModel):
+    sets: list[TrackedSetIn] = Field(min_length=1, max_length=20)
+
+
 class ExerciseWeekStats(BaseModel):
     sessions: int = 0
     top_weight: Decimal | None = None
     volume: Decimal = Decimal("0")
 
 
-class ExerciseWeekReview(BaseModel):
+class SetsOnDate(BaseModel):
+    date: date
+    sets: list[TrackedSetOut]
+
+
+class WeekExerciseReview(BaseModel):
+    exercise_id: int
     name: str
+    sets: list[TrackedSetOut]
     this_week: ExerciseWeekStats
     last_week: ExerciseWeekStats
+    last_week_sets: list[SetsOnDate]
 
 
-class LoggedDayReview(BaseModel):
+class WeekSessionReview(BaseModel):
+    session_id: int
     date: date
+    exercises: list[WeekExerciseReview]
+
+
+class WeekDayReview(BaseModel):
+    plan_id: int | None = None
     plan_name: str | None = None
+    day_id: int
     day_name: str
+    sessions: list[WeekSessionReview]
 
 
 class WeekReviewOut(BaseModel):
     week_start: date
     week_end: date
-    logged_days: list[LoggedDayReview]
-    exercises: list[ExerciseWeekReview]
+    days: list[WeekDayReview]

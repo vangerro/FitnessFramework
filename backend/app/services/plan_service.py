@@ -11,16 +11,18 @@ from app.models.workout_plan import WorkoutPlan
 from app.models.workout_session import WorkoutSession
 from app.schemas.workout import (
     DaySessionOut,
-    ExerciseWeekReview,
     ExerciseWeekStats,
-    LoggedDayReview,
     PerformedExerciseOut,
     PlanDayOut,
     PlanExerciseOut,
     PlanOut,
     PlanSummaryOut,
+    SetsOnDate,
     TrackedSetOut,
+    WeekDayReview,
+    WeekExerciseReview,
     WeekReviewOut,
+    WeekSessionReview,
 )
 
 RECENT_SESSION_LIMIT = 8
@@ -352,14 +354,7 @@ def update_day_session(
     if owned is None:
         return None
     _, day = owned
-    session = next(
-        (
-            item
-            for item in day.sessions
-            if item.id == session_id and item.user_id == user_id
-        ),
-        None,
-    )
+    session = _find_day_session(day, user_id=user_id, session_id=session_id)
     if session is None:
         return None
 
@@ -370,6 +365,93 @@ def update_day_session(
     result = _session_out(session, allowed)
     db.commit()
     return result
+
+
+def _find_day_session(day: Workout, *, user_id: int, session_id: int) -> WorkoutSession | None:
+    return next(
+        (
+            item
+            for item in day.sessions
+            if item.id == session_id and item.user_id == user_id
+        ),
+        None,
+    )
+
+
+def _session_exercise(
+    day: Workout, session: WorkoutSession, exercise_id: int
+) -> tuple[Exercise, list[ExerciseSetLog]] | None:
+    exercise = next((item for item in day.exercises if item.id == exercise_id), None)
+    if exercise is None:
+        return None
+    logs = [log for log in session.set_logs if log.exercise_id == exercise_id]
+    if not logs:
+        return None
+    return exercise, logs
+
+
+def update_session_exercise(
+    db: Session,
+    *,
+    user_id: int,
+    plan_id: int,
+    day_id: int,
+    session_id: int,
+    exercise_id: int,
+    sets: list[dict],
+) -> DaySessionOut | None:
+    owned = _get_owned_day(db, user_id=user_id, plan_id=plan_id, day_id=day_id)
+    if owned is None:
+        return None
+    _, day = owned
+    session = _find_day_session(day, user_id=user_id, session_id=session_id)
+    if session is None or _session_exercise(day, session, exercise_id) is None:
+        return None
+
+    for log in list(session.set_logs):
+        if log.exercise_id == exercise_id:
+            session.set_logs.remove(log)
+    for index, set_in in enumerate(sets, start=1):
+        session.set_logs.append(
+            ExerciseSetLog(
+                exercise_id=exercise_id,
+                set_number=index,
+                reps=int(set_in["reps"]),
+                weight=Decimal(set_in["weight"]),
+            )
+        )
+    db.flush()
+    names = {exercise.id: exercise.name for exercise in day.exercises}
+    result = _session_out(session, names)
+    db.commit()
+    return result
+
+
+def delete_session_exercise(
+    db: Session,
+    *,
+    user_id: int,
+    plan_id: int,
+    day_id: int,
+    session_id: int,
+    exercise_id: int,
+) -> bool:
+    owned = _get_owned_day(db, user_id=user_id, plan_id=plan_id, day_id=day_id)
+    if owned is None:
+        return False
+    _, day = owned
+    session = _find_day_session(day, user_id=user_id, session_id=session_id)
+    if session is None or _session_exercise(day, session, exercise_id) is None:
+        return False
+
+    for log in list(session.set_logs):
+        if log.exercise_id == exercise_id:
+            session.set_logs.remove(log)
+    db.flush()
+    if not session.set_logs:
+        db.delete(session)
+    db.commit()
+    return True
 
 
 def delete_day_session(
@@ -384,14 +466,7 @@ def delete_day_session(
     if owned is None:
         return False
     _, day = owned
-    session = next(
-        (
-            item
-            for item in day.sessions
-            if item.id == session_id and item.user_id == user_id
-        ),
-        None,
-    )
+    session = _find_day_session(day, user_id=user_id, session_id=session_id)
     if session is None:
         return False
     db.delete(session)
@@ -401,6 +476,25 @@ def delete_day_session(
 
 def _week_start(anchor: date) -> date:
     return anchor - timedelta(days=anchor.weekday())
+
+
+class _VolumeBucket:
+    def __init__(self) -> None:
+        self.session_ids: set[int] = set()
+        self.top_weight: Decimal | None = None
+        self.volume = Decimal("0")
+
+    def add(self, session_id: int, reps: int, weight: Decimal) -> None:
+        self.session_ids.add(session_id)
+        self.volume += Decimal(weight) * reps
+        self.top_weight = weight if self.top_weight is None else max(self.top_weight, weight)
+
+    def stats(self) -> ExerciseWeekStats:
+        return ExerciseWeekStats(
+            sessions=len(self.session_ids),
+            top_weight=self.top_weight,
+            volume=self.volume,
+        )
 
 
 def week_review(db: Session, *, user_id: int, anchor: date | None = None) -> WeekReviewOut:
@@ -423,61 +517,87 @@ def week_review(db: Session, *, user_id: int, anchor: date | None = None) -> Wee
         .all()
     )
 
-    class _Bucket:
-        def __init__(self) -> None:
-            self.session_ids: set[int] = set()
-            self.top_weight: Decimal | None = None
-            self.volume = Decimal("0")
-
-        def add(self, session_id: int, reps: int, weight: Decimal) -> None:
-            self.session_ids.add(session_id)
-            self.volume += Decimal(weight) * reps
-            self.top_weight = weight if self.top_weight is None else max(self.top_weight, weight)
-
-        def stats(self) -> ExerciseWeekStats:
-            return ExerciseWeekStats(
-                sessions=len(self.session_ids),
-                top_weight=self.top_weight,
-                volume=self.volume,
-            )
-
-    this_buckets: dict[str, _Bucket] = {}
-    last_buckets: dict[str, _Bucket] = {}
-    logged_days: list[LoggedDayReview] = []
+    this_buckets: dict[str, _VolumeBucket] = {}
+    last_buckets: dict[str, _VolumeBucket] = {}
+    last_sets: dict[str, dict[date, list[TrackedSetOut]]] = {}
+    empty = _VolumeBucket()
 
     for session in sessions:
         performed_on = session.performed_at.date()
         current = performed_on >= this_start
         names = {exercise.id: exercise.name for exercise in session.workout.exercises}
-        if current:
-            logged_days.append(
-                LoggedDayReview(
-                    date=performed_on,
-                    plan_name=session.workout.plan.name if session.workout.plan else None,
-                    day_name=session.workout.name,
-                )
-            )
         buckets = this_buckets if current else last_buckets
-        for log in session.set_logs:
+        for log in sorted(session.set_logs, key=lambda item: (item.set_number, item.id)):
             name = names.get(log.exercise_id)
             if not name:
                 continue
-            bucket = buckets.setdefault(name, _Bucket())
-            bucket.add(session.id, log.reps, Decimal(log.weight))
+            weight = Decimal(log.weight)
+            buckets.setdefault(name, _VolumeBucket()).add(session.id, log.reps, weight)
+            if current:
+                continue
+            last_sets.setdefault(name, {}).setdefault(performed_on, []).append(
+                TrackedSetOut(set_number=log.set_number, reps=log.reps, weight=weight)
+            )
 
-    names = sorted(set(this_buckets) | set(last_buckets))
-    exercises = [
-        ExerciseWeekReview(
-            name=name,
-            this_week=this_buckets.get(name, _Bucket()).stats(),
-            last_week=last_buckets.get(name, _Bucket()).stats(),
+    days: dict[int, WeekDayReview] = {}
+    for session in sessions:
+        performed_on = session.performed_at.date()
+        if performed_on < this_start:
+            continue
+        workout = session.workout
+        names = {exercise.id: exercise.name for exercise in workout.exercises}
+        order = {exercise.id: index for index, exercise in enumerate(workout.exercises)}
+        grouped: dict[int, list[ExerciseSetLog]] = {}
+        for log in session.set_logs:
+            if log.exercise_id in names:
+                grouped.setdefault(log.exercise_id, []).append(log)
+        exercises = [
+            _week_exercise(exercise_id, logs, names[exercise_id], this_buckets, last_buckets, last_sets, empty)
+            for exercise_id, logs in sorted(grouped.items(), key=lambda item: (order.get(item[0], 10**9), item[0]))
+        ]
+        day = days.get(workout.id)
+        if day is None:
+            day = WeekDayReview(
+                plan_id=workout.plan_id,
+                plan_name=workout.plan.name if workout.plan else None,
+                day_id=workout.id,
+                day_name=workout.name,
+                sessions=[],
+            )
+            days[workout.id] = day
+        day.sessions.append(
+            WeekSessionReview(session_id=session.id, date=performed_on, exercises=exercises)
         )
-        for name in names
-    ]
-    exercises.sort(key=lambda item: (-item.this_week.volume, item.name))
+
     return WeekReviewOut(
         week_start=this_start,
         week_end=this_start + timedelta(days=6),
-        logged_days=logged_days,
-        exercises=exercises,
+        days=list(days.values()),
+    )
+
+
+def _week_exercise(
+    exercise_id: int,
+    logs: list[ExerciseSetLog],
+    name: str,
+    this_buckets: dict[str, _VolumeBucket],
+    last_buckets: dict[str, _VolumeBucket],
+    last_sets: dict[str, dict[date, list[TrackedSetOut]]],
+    empty: _VolumeBucket,
+) -> WeekExerciseReview:
+    ordered = sorted(logs, key=lambda item: (item.set_number, item.id))
+    previous = [
+        SetsOnDate(date=performed_on, sets=sets)
+        for performed_on, sets in sorted(last_sets.get(name, {}).items())
+    ]
+    return WeekExerciseReview(
+        exercise_id=exercise_id,
+        name=name,
+        sets=[
+            TrackedSetOut(set_number=log.set_number, reps=log.reps, weight=log.weight)
+            for log in ordered
+        ],
+        this_week=this_buckets[name].stats(),
+        last_week=last_buckets.get(name, empty).stats(),
+        last_week_sets=previous,
     )

@@ -24,7 +24,7 @@ Trainers juggle many clients across spreadsheets, messages, and ad-hoc notes. It
 
 ## Core loop
 
-1. Client logs weight and circumference on the Tracking tab, and keeps a training plan on the Plans tab. A plan is a list of days. Each day has exercises with target sets, reps, and weight. Tapping a day logs the weights actually lifted; tapping a logged session opens it for edit or delete. The Plans tab compares this week with last week.
+1. Client logs weight and circumference on the Tracking tab, and keeps a training plan on the Plans tab. A plan is a list of days. Each day has exercises with target sets, reps, and weight. Tapping a day logs the weights actually lifted. The Plans tab’s This week section groups this week’s sessions by plan day. Each day lists its exercises. Day Edit and Delete change the whole session. Exercise Edit and Delete change only that exercise, and deleting the last exercise removes the session. Each exercise shows this week’s volume, session count, volume change against last week, and last week’s volume. Tapping the exercise shows every tracked set, read-only. Weight and circumference entries, and logged sessions under a plan day, also have Edit and Delete, and Edit opens under that entry.
 2. Trainer reviews progress on a dedicated dashboard (charts and summaries).
 3. Trainer adapts programming and coaching based on trends.
 
@@ -53,7 +53,7 @@ Trainers juggle many clients across spreadsheets, messages, and ad-hoc notes. It
 
 ### iPhone home screen
 
-Clients log **weight (kg)** and **circumference** from the same website, added to an iPhone home screen (Safari → Share → Add to Home Screen). Circumference points are chest, waist, arms, shoulders, legs, and calves. Each point is optional. One chart over time starts with a single measurement. Selecting another adds it to the same chart, and selecting one that is already shown keeps only that measurement. A line skips a missing point and connects to the next logged value. Weight is charted over time as well. Entries can be deleted. Workout logs are entered in the app, not from the home-screen shortcut.
+Clients log **weight (kg)** and **circumference** from the same website, added to an iPhone home screen (Safari → Share → Add to Home Screen). Circumference points are chest, waist, arms, shoulders, legs, and calves. Each point is optional. One chart over time starts with a single measurement. Selecting another adds it to the same chart, and selecting one that is already shown keeps only that measurement. A line skips a missing point and connects to the next logged value. Weight is charted over time as well. Entries can be edited or deleted. Workout logs are entered in the app, not from the home-screen shortcut.
 
 - Same account and data as the website. Trainers still read linked clients’ entries.
 - Logging needs a network connection to the server. There is no offline mode.

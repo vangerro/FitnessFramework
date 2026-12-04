@@ -108,11 +108,23 @@ def test_log_day_and_week_review(client: TestClient):
     review = client.get("/workouts/review", headers=auth_headers(token))
     assert review.status_code == 200
     payload = review.json()
-    bench = next(item for item in payload["exercises"] if item["name"] == "Bench press")
+    logged_day = payload["days"][0]
+    assert logged_day["day_name"] == "Push"
+    assert logged_day["plan_name"] == "Upper lower"
+    assert logged_day["plan_id"] == plan["id"]
+    assert logged_day["day_id"] == day["id"]
+    session = logged_day["sessions"][0]
+    assert session["session_id"] == logged.json()["id"]
+    assert session["date"] == today
+    bench = session["exercises"][0]
+    assert bench["name"] == "Bench press"
     assert float(bench["this_week"]["top_weight"]) == 65
+    assert float(bench["this_week"]["volume"]) == 870
     assert float(bench["last_week"]["top_weight"]) == 55
-    assert payload["logged_days"][0]["day_name"] == "Push"
-    assert payload["logged_days"][0]["plan_name"] == "Upper lower"
+    assert float(bench["last_week"]["volume"]) == 440
+    assert bench["last_week_sets"][0]["date"] == last_week
+    assert float(bench["last_week_sets"][0]["sets"][0]["weight"]) == 55
+    assert [item["reps"] for item in bench["sets"]] == [8, 6]
 
 
 def test_update_and_delete_day_session(client: TestClient):
@@ -172,6 +184,67 @@ def test_update_and_delete_day_session(client: TestClient):
     assert after.json()["days"][0]["sessions"] == []
 
 
+def test_update_and_delete_session_exercise(client: TestClient):
+    register_user(client, email="set-edit@example.com", password="123456")
+    token = login_user(client, email="set-edit@example.com", password="123456")
+    created = client.post(
+        "/workouts/plans",
+        headers=auth_headers(token),
+        json={
+            "name": "Push",
+            "days": [
+                {
+                    "name": "Push",
+                    "exercises": [
+                        {"name": "Bench press", "sets": [{"reps": 8, "weight": "60"}]},
+                        {"name": "Row", "sets": [{"reps": 10, "weight": "40"}]},
+                    ],
+                }
+            ],
+        },
+    )
+    assert created.status_code == 200
+    plan = created.json()
+    day = plan["days"][0]
+    bench_id = day["exercises"][0]["id"]
+    row_id = day["exercises"][1]["id"]
+    logged = client.post(
+        f"/workouts/plans/{plan['id']}/days/{day['id']}/sessions",
+        headers=auth_headers(token),
+        json={
+            "date": date.today().isoformat(),
+            "exercises": [
+                {"exercise_id": bench_id, "sets": [{"reps": 8, "weight": "60"}]},
+                {"exercise_id": row_id, "sets": [{"reps": 10, "weight": "40"}]},
+            ],
+        },
+    ).json()
+    path = f"/workouts/plans/{plan['id']}/days/{day['id']}/sessions/{logged['id']}/exercises"
+
+    updated = client.put(
+        f"{path}/{bench_id}",
+        headers=auth_headers(token),
+        json={"sets": [{"reps": 5, "weight": "80"}, {"reps": 4, "weight": "82.5"}]},
+    )
+    assert updated.status_code == 200
+    by_id = {item["exercise_id"]: item for item in updated.json()["exercises"]}
+    assert [item["reps"] for item in by_id[bench_id]["sets"]] == [5, 4]
+    assert float(by_id[bench_id]["sets"][1]["weight"]) == 82.5
+    assert by_id[row_id]["sets"][0]["reps"] == 10
+
+    removed = client.delete(f"{path}/{row_id}", headers=auth_headers(token))
+    assert removed.status_code == 204
+    detail = client.get(f"/workouts/plans/{plan['id']}", headers=auth_headers(token)).json()
+    remaining = detail["days"][0]["sessions"][0]["exercises"]
+    assert [item["exercise_id"] for item in remaining] == [bench_id]
+
+    last = client.delete(f"{path}/{bench_id}", headers=auth_headers(token))
+    assert last.status_code == 204
+    after = client.get(f"/workouts/plans/{plan['id']}", headers=auth_headers(token)).json()
+    assert after["days"][0]["sessions"] == []
+    assert client.delete(f"{path}/{bench_id}", headers=auth_headers(token)).status_code == 404
+
+
 def test_editing_plan_keeps_logged_history(client: TestClient):
     register_user(client, email="edit@example.com", password="123456")
     token = login_user(client, email="edit@example.com", password="123456")
@@ -212,7 +285,8 @@ def test_editing_plan_keeps_logged_history(client: TestClient):
     assert updated.json()["days"][0]["exercises"][0]["name"] == "Incline press"
 
     review = client.get("/workouts/review", headers=auth_headers(token))
-    bench = next(item for item in review.json()["exercises"] if item["name"] == "Incline press")
+    bench = review.json()["days"][0]["sessions"][0]["exercises"][0]
+    assert bench["name"] == "Incline press"
     assert bench["this_week"]["sessions"] == 1
 
 

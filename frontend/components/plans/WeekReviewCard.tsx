@@ -1,15 +1,87 @@
+"use client";
+
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+
+import { api } from "../../lib/api";
 import { getApiErrorMessage } from "../../lib/api-error";
-import { formatKg, type WeekReview } from "./types";
+import SessionLogForm from "./SessionLogForm";
+import WeekExerciseRow from "./WeekExerciseRow";
+import { useDeleteSession, useDeleteSessionExercise } from "./sessionActions";
+import {
+  type DaySession,
+  type PlanDetail,
+  type WeekReview,
+  type WeekSessionReview,
+} from "./types";
+
+function sessionDraft(session: WeekSessionReview): DaySession {
+  return {
+    id: session.session_id,
+    date: session.date,
+    exercises: session.exercises.map((exercise) => ({
+      exercise_id: exercise.exercise_id,
+      name: exercise.name,
+      sets: exercise.sets,
+    })),
+  };
+}
+
+function SessionEditor({
+  planId,
+  dayId,
+  session,
+  onClose,
+}: {
+  planId: number;
+  dayId: number;
+  session: WeekSessionReview;
+  onClose: () => void;
+}) {
+  const planQuery = useQuery({
+    queryKey: ["workoutPlan", planId],
+    queryFn: async () => (await api.get(`/workouts/plans/${planId}`)).data as PlanDetail,
+  });
+
+  if (planQuery.error) {
+    return <p className="mt-2 text-sm text-red-300">{getApiErrorMessage(planQuery.error)}</p>;
+  }
+  if (!planQuery.data) {
+    return <p className="mt-2 text-sm text-zinc-300">Loading...</p>;
+  }
+  const day = planQuery.data.days.find((item) => item.id === dayId);
+  if (!day) {
+    return <p className="mt-2 text-sm text-zinc-300">This day is no longer in the plan.</p>;
+  }
+  return (
+    <SessionLogForm
+      planId={planId}
+      day={day}
+      session={sessionDraft(session)}
+      onClose={onClose}
+      className="mt-3 rounded border border-zinc-800 bg-zinc-950 p-3"
+    />
+  );
+}
 
 export default function WeekReviewCard({
   review,
   isLoading,
   error,
+  editable = false,
 }: {
   review: WeekReview | undefined;
   isLoading: boolean;
   error: unknown;
+  editable?: boolean;
 }) {
+  const [editingSessionId, setEditingSessionId] = useState<number | null>(null);
+  const [editingExerciseKey, setEditingExerciseKey] = useState<string | null>(null);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const deleteSession = useDeleteSession(() => setEditingSessionId(null));
+  const deleteExercise = useDeleteSessionExercise(() => setEditingExerciseKey(null));
+  const empty = !review || review.days.length === 0;
+
   return (
     <div className="rounded border border-zinc-800 bg-zinc-900 p-4">
       <h2 className="text-lg font-medium">This week</h2>
@@ -23,60 +95,110 @@ export default function WeekReviewCard({
         <p className="mt-4 text-sm text-zinc-300">Loading...</p>
       ) : error ? (
         <p className="mt-4 text-sm text-red-300">{getApiErrorMessage(error)}</p>
-      ) : !review || (review.logged_days.length === 0 && review.exercises.length === 0) ? (
+      ) : empty ? (
         <p className="mt-4 text-sm text-zinc-300">
           No sessions this week. Open a plan day and log the weights you lifted.
         </p>
       ) : (
         <div className="mt-4 space-y-4">
-          {review.logged_days.length ? (
-            <ul className="space-y-1">
-              {review.logged_days.map((day, index) => (
-                <li key={`${day.date}-${day.day_name}-${index}`} className="text-sm text-zinc-200">
-                  {day.date} · {day.plan_name ? `${day.plan_name} · ` : ""}
-                  {day.day_name}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-zinc-300">Nothing logged this week yet.</p>
-          )}
-
-          {review.exercises.length ? (
-            <div className="space-y-2">
-              {review.exercises.map((exercise) => {
-                const current = exercise.this_week.top_weight;
-                const previous = exercise.last_week.top_weight;
-                const delta =
-                  current != null && previous != null ? Number(current) - Number(previous) : null;
+          {review.days.map((day) => (
+            <div key={day.day_id} className="space-y-3">
+              <p className="text-sm font-medium text-zinc-100">
+                Day: {day.day_name}
+                {day.plan_name ? ` · ${day.plan_name}` : ""}
+              </p>
+              {day.sessions.map((session) => {
+                const editingSession = editingSessionId === session.session_id;
+                const deletingSession =
+                  deleteSession.isPending && deleteSession.variables?.sessionId === session.session_id;
                 return (
-                  <div
-                    key={exercise.name}
-                    className="rounded border border-zinc-800 bg-zinc-950 px-3 py-2"
-                  >
-                    <div className="flex items-baseline justify-between gap-3">
-                      <p className="text-sm font-medium text-zinc-100">{exercise.name}</p>
-                      {delta != null && Number.isFinite(delta) ? (
-                        <p className={delta >= 0 ? "text-sm text-emerald-300" : "text-sm text-amber-300"}>
-                          {delta > 0 ? "+" : ""}
-                          {formatKg(delta)} kg
-                        </p>
+                  <div key={session.session_id} className="space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-sm text-zinc-300">{session.date}</p>
+                      {editable && day.plan_id != null ? (
+                        <div className="flex shrink-0 gap-3">
+                          <button
+                            type="button"
+                            className="text-xs text-zinc-300 hover:text-white"
+                            onClick={() => {
+                              setEditingExerciseKey(null);
+                              setEditingSessionId(editingSession ? null : session.session_id);
+                            }}
+                          >
+                            {editingSession ? "Close" : "Edit"}
+                          </button>
+                          <button
+                            type="button"
+                            className="text-xs text-red-300 hover:text-red-200"
+                            disabled={deletingSession}
+                            onClick={() => {
+                              if (!window.confirm("Delete this logged session?")) return;
+                              deleteSession.mutate({
+                                planId: day.plan_id as number,
+                                dayId: day.day_id,
+                                sessionId: session.session_id,
+                              });
+                            }}
+                          >
+                            {deletingSession ? "Deleting..." : "Delete"}
+                          </button>
+                        </div>
                       ) : null}
                     </div>
-                    <p className="mt-1 text-sm text-zinc-300">
-                      This week {exercise.this_week.top_weight == null ? "—" : `${formatKg(exercise.this_week.top_weight)} kg`}
-                      {" · "}
-                      last week {exercise.last_week.top_weight == null ? "—" : `${formatKg(exercise.last_week.top_weight)} kg`}
-                    </p>
-                    <p className="text-xs text-zinc-500">
-                      Volume {formatKg(exercise.this_week.volume)} kg ·{" "}
-                      {exercise.this_week.sessions} session
-                      {exercise.this_week.sessions === 1 ? "" : "s"}
-                    </p>
+                    {editingSession && day.plan_id != null ? (
+                      <SessionEditor
+                        planId={day.plan_id}
+                        dayId={day.day_id}
+                        session={session}
+                        onClose={() => setEditingSessionId(null)}
+                      />
+                    ) : null}
+                    {session.exercises.map((exercise) => {
+                      const key = `${session.session_id}-${exercise.exercise_id}`;
+                      const deleting =
+                        deleteExercise.isPending &&
+                        deleteExercise.variables?.sessionId === session.session_id &&
+                        deleteExercise.variables?.exerciseId === exercise.exercise_id;
+                      return (
+                        <WeekExerciseRow
+                          key={key}
+                          exercise={exercise}
+                          planId={day.plan_id}
+                          dayId={day.day_id}
+                          sessionId={session.session_id}
+                          editable={editable}
+                          editing={editingExerciseKey === key}
+                          expanded={expandedKey === key}
+                          deleting={deleting}
+                          onToggleSets={() => setExpandedKey(expandedKey === key ? null : key)}
+                          onEdit={() => {
+                            setEditingSessionId(null);
+                            setEditingExerciseKey(editingExerciseKey === key ? null : key);
+                          }}
+                          onDelete={() => {
+                            if (day.plan_id == null) return;
+                            if (!window.confirm(`Delete ${exercise.name} from this session?`)) return;
+                            deleteExercise.mutate({
+                              planId: day.plan_id,
+                              dayId: day.day_id,
+                              sessionId: session.session_id,
+                              exerciseId: exercise.exercise_id,
+                            });
+                          }}
+                          onCloseEdit={() => setEditingExerciseKey(null)}
+                        />
+                      );
+                    })}
                   </div>
                 );
               })}
             </div>
+          ))}
+          {deleteSession.isError ? (
+            <p className="text-sm text-red-300">{getApiErrorMessage(deleteSession.error)}</p>
+          ) : null}
+          {deleteExercise.isError ? (
+            <p className="text-sm text-red-300">{getApiErrorMessage(deleteExercise.error)}</p>
           ) : null}
         </div>
       )}

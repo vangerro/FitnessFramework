@@ -48,23 +48,38 @@ export type WeekStats = {
   volume: string | number;
 };
 
-export type ExerciseWeekReview = {
-  name: string;
-  this_week: WeekStats;
-  last_week: WeekStats;
+export type SetsOnDate = {
+  date: string;
+  sets: PrescribedSet[];
 };
 
-export type LoggedDayReview = {
+export type WeekExerciseReview = {
+  exercise_id: number;
+  name: string;
+  sets: PrescribedSet[];
+  this_week: WeekStats;
+  last_week: WeekStats;
+  last_week_sets: SetsOnDate[];
+};
+
+export type WeekSessionReview = {
+  session_id: number;
   date: string;
+  exercises: WeekExerciseReview[];
+};
+
+export type WeekDayReview = {
+  plan_id: number | null;
   plan_name: string | null;
+  day_id: number;
   day_name: string;
+  sessions: WeekSessionReview[];
 };
 
 export type WeekReview = {
   week_start: string;
   week_end: string;
-  logged_days: LoggedDayReview[];
-  exercises: ExerciseWeekReview[];
+  days: WeekDayReview[];
 };
 
 export type SetDraft = { reps: string; weight: string };

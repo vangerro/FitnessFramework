@@ -5,7 +5,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
 import { getApiErrorMessage } from "../lib/api-error";
-import { CIRCUMFERENCE_FIELDS, formatCircumference, type CircumferenceEntry, type CircumferenceKey } from "../lib/measurements";
+import {
+  CIRCUMFERENCE_FIELDS,
+  formatCircumference,
+  measurementNumber,
+  type CircumferenceEntry,
+  type CircumferenceKey,
+} from "../lib/measurements";
 import { todayIsoDate } from "../lib/today";
 import CircumferenceChart from "./CircumferenceChart";
 import TextField from "./Forms/TextField";
@@ -23,6 +29,113 @@ const emptyDraft = (): Draft => ({
   calves: "",
 });
 
+function draftFromEntry(entry: CircumferenceEntry): Draft {
+  const draft = emptyDraft();
+  for (const field of CIRCUMFERENCE_FIELDS) {
+    draft[field.key] = measurementNumber(entry[field.key]) ?? "";
+  }
+  return draft;
+}
+
+function toPayload(values: Draft, date: string) {
+  const payload: Record<string, number | string | null> = { date };
+  for (const field of CIRCUMFERENCE_FIELDS) {
+    payload[field.key] = values[field.key] === "" ? null : values[field.key];
+  }
+  return payload;
+}
+
+const hasValue = (values: Draft) => CIRCUMFERENCE_FIELDS.some((field) => values[field.key] !== "");
+
+function CircumferenceFields({
+  values,
+  onChange,
+}: {
+  values: Draft;
+  onChange: (values: Draft) => void;
+}) {
+  return (
+    <>
+      {CIRCUMFERENCE_FIELDS.map((field) => (
+        <NumberField
+          key={field.key}
+          label={`${field.label} (cm)`}
+          value={values[field.key]}
+          inputMode="decimal"
+          step="0.1"
+          min={0}
+          onChange={(event) =>
+            onChange({
+              ...values,
+              [field.key]: event.target.value === "" ? "" : Number(event.target.value),
+            })
+          }
+        />
+      ))}
+    </>
+  );
+}
+
+function MeasurementEntryEditor({
+  entry,
+  onClose,
+}: {
+  entry: CircumferenceEntry;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [values, setValues] = useState<Draft>(() => draftFromEntry(entry));
+  const [date, setDate] = useState(entry.date);
+
+  const updateMutation = useMutation({
+    mutationFn: async () =>
+      (await api.put(`/measurements/${entry.id}`, toPayload(values, date))).data as CircumferenceEntry,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["measurements"] });
+      onClose();
+    },
+  });
+
+  return (
+    <form
+      className="mt-2 space-y-4 rounded border border-zinc-800 bg-zinc-900 p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        updateMutation.mutate();
+      }}
+    >
+      <CircumferenceFields values={values} onChange={setValues} />
+      <TextField
+        label="Date"
+        type="date"
+        value={date}
+        onChange={(event) => setDate(event.target.value)}
+        required
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <FormButton
+          type="submit"
+          className="!w-auto"
+          loading={updateMutation.isPending}
+          disabled={!hasValue(values) || !date}
+        >
+          Update
+        </FormButton>
+        <button
+          type="button"
+          className="text-sm text-zinc-400 hover:text-zinc-200"
+          onClick={onClose}
+        >
+          Cancel
+        </button>
+      </div>
+      {updateMutation.isError ? (
+        <p className="text-sm text-red-300">{getApiErrorMessage(updateMutation.error)}</p>
+      ) : null}
+    </form>
+  );
+}
+
 export default function MeasurementsSection({
   title = "Circumference",
   showEntries = true,
@@ -38,17 +151,11 @@ export default function MeasurementsSection({
 
   const [values, setValues] = useState<Draft>(emptyDraft);
   const [date, setDate] = useState(todayIsoDate);
-
-  const filled = CIRCUMFERENCE_FIELDS.some((field) => values[field.key] !== "");
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   const addMutation = useMutation({
-    mutationFn: async () => {
-      const payload: Record<string, number | string | null> = { date };
-      for (const field of CIRCUMFERENCE_FIELDS) {
-        payload[field.key] = values[field.key] === "" ? null : values[field.key];
-      }
-      return (await api.post("/measurements", payload)).data as CircumferenceEntry;
-    },
+    mutationFn: async () =>
+      (await api.post("/measurements", toPayload(values, date))).data as CircumferenceEntry,
     onSuccess: () => {
       setValues(emptyDraft());
       setDate(todayIsoDate());
@@ -60,7 +167,8 @@ export default function MeasurementsSection({
     mutationFn: async (id: number) => {
       await api.delete(`/measurements/${id}`);
     },
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
+      if (editingId === id) setEditingId(null);
       queryClient.invalidateQueries({ queryKey: ["measurements"] });
     },
   });
@@ -81,22 +189,7 @@ export default function MeasurementsSection({
               addMutation.mutate();
             }}
           >
-            {CIRCUMFERENCE_FIELDS.map((field) => (
-              <NumberField
-                key={field.key}
-                label={`${field.label} (cm)`}
-                value={values[field.key]}
-                inputMode="decimal"
-                step="0.1"
-                min={0}
-                onChange={(event) =>
-                  setValues((current) => ({
-                    ...current,
-                    [field.key]: event.target.value === "" ? "" : Number(event.target.value),
-                  }))
-                }
-              />
-            ))}
+            <CircumferenceFields values={values} onChange={setValues} />
             <TextField
               label="Date"
               type="date"
@@ -104,7 +197,11 @@ export default function MeasurementsSection({
               onChange={(event) => setDate(event.target.value)}
               required
             />
-            <FormButton type="submit" loading={addMutation.isPending} disabled={!filled || !date}>
+            <FormButton
+              type="submit"
+              loading={addMutation.isPending}
+              disabled={!hasValue(values) || !date}
+            >
               Add
             </FormButton>
           </form>
@@ -134,28 +231,49 @@ export default function MeasurementsSection({
             <p className="text-sm text-zinc-300">Loading...</p>
           ) : entries.length ? (
             <div className="space-y-2">
-              {entries.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="flex items-start justify-between gap-3 rounded border border-zinc-800 bg-zinc-950 px-3 py-2"
-                >
-                  <div>
-                    <p className="text-sm text-zinc-200">{entry.date}</p>
-                    <p className="text-sm text-zinc-300">{formatCircumference(entry)}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="text-sm text-red-300 hover:text-red-200"
-                    disabled={deleteMutation.isPending}
-                    onClick={() => {
-                      if (!window.confirm("Delete this circumference entry?")) return;
-                      deleteMutation.mutate(entry.id);
-                    }}
+              {entries.map((entry) => {
+                const editing = editingId === entry.id;
+                return (
+                  <div
+                    key={entry.id}
+                    className="rounded border border-zinc-800 bg-zinc-950 px-3 py-2"
                   >
-                    Delete
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm text-zinc-200">{entry.date}</p>
+                        <p className="text-sm text-zinc-300">{formatCircumference(entry)}</p>
+                      </div>
+                      <div className="flex shrink-0 gap-3">
+                        <button
+                          type="button"
+                          className="text-sm text-zinc-300 hover:text-white"
+                          onClick={() => setEditingId(editing ? null : entry.id)}
+                        >
+                          {editing ? "Close" : "Edit"}
+                        </button>
+                        <button
+                          type="button"
+                          className="text-sm text-red-300 hover:text-red-200"
+                          disabled={deleteMutation.isPending}
+                          onClick={() => {
+                            if (!window.confirm("Delete this circumference entry?")) return;
+                            deleteMutation.mutate(entry.id);
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                    {editing ? (
+                      <MeasurementEntryEditor
+                        key={entry.id}
+                        entry={entry}
+                        onClose={() => setEditingId(null)}
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <p className="text-sm text-zinc-300">No entries yet.</p>

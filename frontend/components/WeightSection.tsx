@@ -21,6 +21,68 @@ import FormButton from "./Forms/FormButton";
 
 type WeightOut = { id: number; weight: string | number; date: string };
 
+function WeightEntryEditor({ entry, onClose }: { entry: WeightOut; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [weight, setWeight] = useState<number | "">(Number(entry.weight));
+  const [date, setDate] = useState(entry.date);
+
+  const updateMutation = useMutation({
+    mutationFn: async () =>
+      (await api.put(`/weight/${entry.id}`, { weight, date })).data as WeightOut,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["weight"] });
+      onClose();
+    },
+  });
+
+  return (
+    <form
+      className="mt-2 space-y-4 rounded border border-zinc-800 bg-zinc-900 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        updateMutation.mutate();
+      }}
+    >
+      <NumberField
+        label="Weight (kg)"
+        value={weight}
+        inputMode="decimal"
+        step="0.1"
+        min={0}
+        onChange={(e) => setWeight(e.target.value === "" ? "" : Number(e.target.value))}
+        required
+      />
+      <TextField
+        label="Date"
+        type="date"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+        required
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <FormButton
+          type="submit"
+          className="!w-auto"
+          loading={updateMutation.isPending}
+          disabled={weight === "" || !date}
+        >
+          Update
+        </FormButton>
+        <button
+          type="button"
+          className="text-sm text-zinc-400 hover:text-zinc-200"
+          onClick={onClose}
+        >
+          Cancel
+        </button>
+      </div>
+      {updateMutation.isError ? (
+        <p className="text-sm text-red-300">{getApiErrorMessage(updateMutation.error)}</p>
+      ) : null}
+    </form>
+  );
+}
+
 export default function WeightSection({
   title = "Weight",
   showEntries = true,
@@ -36,6 +98,7 @@ export default function WeightSection({
 
   const [weight, setWeight] = useState<number | "">("");
   const [date, setDate] = useState(todayIsoDate);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   const addMutation = useMutation({
     mutationFn: async () => {
@@ -52,7 +115,8 @@ export default function WeightSection({
     mutationFn: async (id: number) => {
       await api.delete(`/weight/${id}`);
     },
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
+      if (editingId === id) setEditingId(null);
       queryClient.invalidateQueries({ queryKey: ["weight"] });
     },
   });
@@ -153,28 +217,43 @@ export default function WeightSection({
             <p className="text-sm text-zinc-300">Loading...</p>
           ) : entries.length ? (
             <div className="space-y-2">
-              {entries.map((w) => (
-                <div
-                  key={w.id}
-                  className="flex items-center justify-between rounded border border-zinc-800 bg-zinc-950 px-3 py-2"
-                >
-                  <p className="text-sm text-zinc-200">{w.date}</p>
-                  <div className="flex items-center gap-3">
-                    <p className="font-medium">{w.weight} kg</p>
-                    <button
-                      type="button"
-                      className="text-sm text-red-300 hover:text-red-200"
-                      disabled={deleteMutation.isPending}
-                      onClick={() => {
-                        if (!window.confirm("Delete this weight entry?")) return;
-                        deleteMutation.mutate(w.id);
-                      }}
-                    >
-                      Delete
-                    </button>
+              {entries.map((w) => {
+                const editing = editingId === w.id;
+                return (
+                  <div
+                    key={w.id}
+                    className="rounded border border-zinc-800 bg-zinc-950 px-3 py-2"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-sm text-zinc-200">{w.date}</p>
+                      <div className="flex items-center gap-3">
+                        <p className="font-medium">{w.weight} kg</p>
+                        <button
+                          type="button"
+                          className="text-sm text-zinc-300 hover:text-white"
+                          onClick={() => setEditingId(editing ? null : w.id)}
+                        >
+                          {editing ? "Close" : "Edit"}
+                        </button>
+                        <button
+                          type="button"
+                          className="text-sm text-red-300 hover:text-red-200"
+                          disabled={deleteMutation.isPending}
+                          onClick={() => {
+                            if (!window.confirm("Delete this weight entry?")) return;
+                            deleteMutation.mutate(w.id);
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                    {editing ? (
+                      <WeightEntryEditor key={w.id} entry={w} onClose={() => setEditingId(null)} />
+                    ) : null}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <p className="text-sm text-zinc-300">No entries yet.</p>
@@ -187,4 +266,3 @@ export default function WeightSection({
     </div>
   );
 }
-

@@ -6,6 +6,7 @@ from app.core.security import get_current_user
 from app.schemas.workout import (
     DaySessionCreate,
     DaySessionOut,
+    ExerciseSetsUpdate,
     PlanOut,
     PlanSummaryOut,
     PlanWrite,
@@ -168,6 +169,58 @@ def delete_plan_day_session(
     )
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put(
+    "/plans/{plan_id}/days/{day_id}/sessions/{session_id}/exercises/{exercise_id}",
+    response_model=DaySessionOut,
+)
+def update_session_exercise(
+    plan_id: int,
+    day_id: int,
+    session_id: int,
+    exercise_id: int,
+    payload: ExerciseSetsUpdate,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    session = plan_service.update_session_exercise(
+        db,
+        user_id=current_user.id,
+        plan_id=plan_id,
+        day_id=day_id,
+        session_id=session_id,
+        exercise_id=exercise_id,
+        sets=[item.model_dump() for item in payload.sets],
+    )
+    if session is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exercise not found in session")
+    return session
+
+
+@router.delete(
+    "/plans/{plan_id}/days/{day_id}/sessions/{session_id}/exercises/{exercise_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_session_exercise(
+    plan_id: int,
+    day_id: int,
+    session_id: int,
+    exercise_id: int,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ok = plan_service.delete_session_exercise(
+        db,
+        user_id=current_user.id,
+        plan_id=plan_id,
+        day_id=day_id,
+        session_id=session_id,
+        exercise_id=exercise_id,
+    )
+    if not ok:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exercise not found in session")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

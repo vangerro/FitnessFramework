@@ -36,6 +36,27 @@ def list_weights(current_user=Depends(get_current_user), db: Session = Depends(g
     )
 
 
+@router.put("/{weight_id}", response_model=WeightOut)
+def update_weight(
+    weight_id: int,
+    payload: WeightCreate,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    entry = (
+        db.query(Weight)
+        .filter(Weight.user_id == current_user.id, Weight.id == weight_id)
+        .first()
+    )
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Weight entry not found")
+    entry.weight = payload.weight
+    entry.date = payload.date
+    db.commit()
+    db.refresh(entry)
+    return entry
+
+
 @router.delete("/{weight_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_weight(
     weight_id: int,
