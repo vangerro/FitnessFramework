@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import ProtectedRoute from "../../components/ProtectedRoute";
 import { api } from "../../lib/api";
+import { ageFromBirthday } from "../../lib/today";
+import BirthdayField from "../../components/Forms/BirthdayField";
 import NumberField from "../../components/Forms/NumberField";
 import FormButton from "../../components/Forms/FormButton";
 import Link from "next/link";
@@ -13,6 +15,7 @@ type UserMe = {
   id: number;
   email: string;
   height_cm: number | null;
+  birthday: string | null;
   age: number | null;
   trainer_username?: string | null;
 };
@@ -28,7 +31,7 @@ export default function SettingsPage() {
 function SettingsContent() {
   const queryClient = useQueryClient();
   const [heightCm, setHeightCm] = useState<number | "">("");
-  const [age, setAge] = useState<number | "">("");
+  const [birthday, setBirthday] = useState("");
 
   const meQuery = useQuery({
     queryKey: ["users", "me"],
@@ -38,15 +41,19 @@ function SettingsContent() {
   useEffect(() => {
     if (!meQuery.data) return;
     setHeightCm(meQuery.data.height_cm ?? "");
-    setAge(meQuery.data.age ?? "");
+    setBirthday(meQuery.data.birthday ?? "");
   }, [meQuery.data]);
+
+  const age = birthday ? ageFromBirthday(birthday) : null;
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const res = await api.patch("/users/me", {
+      const payload: { height_cm: number | null; birthday?: string | null } = {
         height_cm: heightCm === "" ? null : heightCm,
-        age: age === "" ? null : age,
-      });
+      };
+      if (birthday) payload.birthday = birthday;
+      else if (meQuery.data?.birthday) payload.birthday = null;
+      const res = await api.patch("/users/me", payload);
       return res.data as UserMe;
     },
     onSuccess: () => {
@@ -74,8 +81,7 @@ function SettingsContent() {
       ) : (
         <div className="max-w-md rounded border border-zinc-800 bg-zinc-900 p-4">
           <p className="mb-4 text-sm text-zinc-400">
-            Used for BMI on the dashboard (with your latest weight). Weight is still logged on the
-            Weight page.
+            Height is used for BMI with your latest weight. Age is calculated from your birthday.
           </p>
           <form
             className="space-y-4"
@@ -92,12 +98,10 @@ function SettingsContent() {
                 setHeightCm(e.target.value === "" ? "" : Number(e.target.value))
               }
             />
-            <NumberField
-              label="Age (years)"
-              step={1}
-              value={age}
-              onChange={(e) => setAge(e.target.value === "" ? "" : Number(e.target.value))}
-            />
+            <BirthdayField value={birthday} onChange={setBirthday} />
+            <p className="text-sm text-zinc-400">
+              {age != null ? `Age: ${age}` : "Age appears once a birthday is set."}
+            </p>
             <FormButton type="submit" loading={saveMutation.isPending}>
               Save
             </FormButton>

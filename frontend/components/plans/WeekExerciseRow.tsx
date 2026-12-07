@@ -45,28 +45,26 @@ export default function WeekExerciseRow({
   const canEdit = editable && planId != null;
 
   return (
-    <div className="rounded border border-zinc-800 bg-zinc-950 px-3 py-2">
-      <div className="flex items-start justify-between gap-3">
-        <button type="button" className="text-left text-sm font-medium text-zinc-100" onClick={onToggleSets}>
-          {exercise.name}
+    <div className="col-span-full grid grid-cols-subgrid items-baseline gap-y-1 border-t border-zinc-800 pt-3">
+      <button type="button" className="text-left text-sm font-medium text-zinc-100" onClick={onToggleSets}>
+        {exercise.name}
+      </button>
+      {canEdit ? (
+        <button type="button" className="text-right text-xs text-zinc-300 hover:text-white" onClick={onEdit}>
+          {editing ? "Close" : "Edit"}
         </button>
-        {canEdit ? (
-          <div className="flex shrink-0 gap-3">
-            <button type="button" className="text-xs text-zinc-300 hover:text-white" onClick={onEdit}>
-              {editing ? "Close" : "Edit"}
-            </button>
-            <button
-              type="button"
-              className="text-xs text-red-300 hover:text-red-200"
-              disabled={deleting}
-              onClick={onDelete}
-            >
-              {deleting ? "Deleting..." : "Delete"}
-            </button>
-          </div>
-        ) : null}
-      </div>
-      <p className="mt-1 text-sm text-zinc-300">
+      ) : null}
+      {canEdit ? (
+        <button
+          type="button"
+          className="text-right text-xs text-red-300 hover:text-red-200"
+          disabled={deleting}
+          onClick={onDelete}
+        >
+          {deleting ? "Deleting..." : "Delete"}
+        </button>
+      ) : null}
+      <p className="col-start-1 text-sm text-zinc-300">
         This week {formatKg(exercise.this_week.volume)} kg · {exercise.this_week.sessions} session
         {exercise.this_week.sessions === 1 ? "" : "s"}
         {change ? (
@@ -84,7 +82,7 @@ export default function WeekExerciseRow({
         last week {formatKg(exercise.last_week.volume)} kg
       </p>
       {expanded && !editing ? (
-        <div className="mt-2 space-y-1 text-xs text-zinc-400">
+        <div className="col-start-1 space-y-1 text-xs text-zinc-400">
           <p>This session: {formatSets(exercise.sets)}</p>
           {exercise.last_week_sets.map((entry) => (
             <p key={entry.date}>
@@ -94,14 +92,16 @@ export default function WeekExerciseRow({
         </div>
       ) : null}
       {editing && planId != null ? (
-        <ExerciseSetsForm
-          planId={planId}
-          dayId={dayId}
-          sessionId={sessionId}
-          exerciseId={exercise.exercise_id}
-          sets={exercise.sets}
-          onClose={onCloseEdit}
-        />
+        <div className="col-span-full">
+          <ExerciseSetsForm
+            planId={planId}
+            dayId={dayId}
+            sessionId={sessionId}
+            exerciseId={exercise.exercise_id}
+            sets={exercise.sets}
+            onClose={onCloseEdit}
+          />
+        </div>
       ) : null}
     </div>
   );

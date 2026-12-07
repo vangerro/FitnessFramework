@@ -14,10 +14,10 @@ import {
 
 import { api } from "../lib/api";
 import { getApiErrorMessage } from "../lib/api-error";
-import { todayIsoDate } from "../lib/today";
-import TextField from "./Forms/TextField";
-import NumberField from "./Forms/NumberField";
+import { isOnOrBeforeToday, todayIsoDate } from "../lib/today";
 import FormButton from "./Forms/FormButton";
+import NumberField from "./Forms/NumberField";
+import TextField from "./Forms/TextField";
 
 type WeightOut = { id: number; weight: string | number; date: string };
 
@@ -55,6 +55,7 @@ function WeightEntryEditor({ entry, onClose }: { entry: WeightOut; onClose: () =
       <TextField
         label="Date"
         type="date"
+        max={todayIsoDate()}
         value={date}
         onChange={(e) => setDate(e.target.value)}
         required
@@ -64,7 +65,7 @@ function WeightEntryEditor({ entry, onClose }: { entry: WeightOut; onClose: () =
           type="submit"
           className="!w-auto"
           loading={updateMutation.isPending}
-          disabled={weight === "" || !date}
+          disabled={weight === "" || !isOnOrBeforeToday(date)}
         >
           Update
         </FormButton>
@@ -157,6 +158,7 @@ export default function WeightSection({
             <TextField
               label="Date"
               type="date"
+              max={todayIsoDate()}
               value={date}
               onChange={(e) => setDate(e.target.value)}
               required
@@ -164,7 +166,7 @@ export default function WeightSection({
             <FormButton
               type="submit"
               loading={addMutation.isPending}
-              disabled={weight === "" || !date}
+              disabled={weight === "" || !isOnOrBeforeToday(date)}
             >
               Add
             </FormButton>

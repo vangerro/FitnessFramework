@@ -9,8 +9,12 @@ def get_user_by_id(db: Session, user_id: int) -> User | None:
 
 
 def update_user_profile(db: Session, user: User, body: UserProfileUpdate) -> User:
-    for field, value in body.model_dump(exclude_unset=True).items():
-        setattr(user, field, value)
+    changes = body.model_dump(exclude_unset=True)
+    if "height_cm" in changes:
+        user.height_cm = changes["height_cm"]
+    if "birthday" in changes:
+        user.birthday = changes["birthday"]
+        user.stored_age = None
     db.commit()
     db.refresh(user)
     return user

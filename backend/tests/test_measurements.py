@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
@@ -128,6 +129,18 @@ def test_delete_measurement(client):
     assert deleted.status_code == 204
     listed = client.get("/measurements", headers=auth_headers(token))
     assert listed.json() == []
+
+
+def test_measurement_date_cannot_be_in_the_future(client):
+    register_user(client, email="futurem@example.com", password="123456")
+    token = login_user(client, email="futurem@example.com", password="123456")
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    created = client.post(
+        "/measurements",
+        headers=auth_headers(token),
+        json={"waist": "80", "date": tomorrow},
+    )
+    assert created.status_code == 422
 
 
 def test_measurements_require_auth(client):

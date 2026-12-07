@@ -53,11 +53,12 @@ Trainers juggle many clients across spreadsheets, messages, and ad-hoc notes. It
 
 ### iPhone home screen
 
-Clients log **weight (kg)** and **circumference** from the same website, added to an iPhone home screen (Safari → Share → Add to Home Screen). Circumference points are chest, waist, arms, shoulders, legs, and calves. Each point is optional. One chart over time starts with a single measurement. Selecting another adds it to the same chart, and selecting one that is already shown keeps only that measurement. A line skips a missing point and connects to the next logged value. Weight is charted over time as well. Entries can be edited or deleted. Workout logs are entered in the app, not from the home-screen shortcut.
+Clients log **weight (kg)** and **circumference** from the same website, added to an iPhone home screen (Safari → Share → Add to Home Screen). A log date is today or earlier. Circumference points are chest, waist, arms, shoulders, legs, and calves. Each point is optional. One chart over time starts with a single measurement. Selecting another adds it to the same chart, and selecting one that is already shown keeps only that measurement. A line skips a missing point and connects to the next logged value. Weight is charted over time as well. Entries can be edited or deleted. Workout logs are entered in the app, not from the home-screen shortcut.
 
-- Same account and data as the website. Trainers still read linked clients’ entries.
+- Same account and data as the website. Stay logged in keeps that account signed in after the browser tab is closed. Trainers still read linked clients’ entries.
 - Logging needs a network connection to the server. There is no offline mode.
 - This is not a native App Store app.
+- The home-screen icon logs typed weight.
 
 ### Data (MVP)
 
@@ -67,6 +68,9 @@ Clients log **weight (kg)** and **circumference** from the same website, added t
 | Circumference (chest, waist, arms, shoulders, legs, calves; each optional) | Read/write own | Read linked clients |
 | Workout plans (days, exercises, target sets and weights) | Read/write own | Read linked clients |
 | Logged sessions (weights lifted on a plan day; edit or delete after logging) | Read/write own | Read linked clients |
+| Birthday | Write own; age is calculated from it | See the calculated age of linked clients |
+
+Weight, circumference, and session dates must be today or earlier.
 
 ### Principles
 

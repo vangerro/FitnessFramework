@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 from fastapi.testclient import TestClient
 
 
@@ -56,15 +58,17 @@ def test_get_user_by_id_only_self(client):
 def test_patch_me_profile(client):
     register_user(client, email="set@example.com", password="123456")
     token = login_user(client, email="set@example.com", password="123456")
+    birthday = date(date.today().year - 32, 1, 1).isoformat()
 
     resp = client.patch(
         "/users/me",
         headers=auth_headers(token),
-        json={"height_cm": 178.5, "age": 32},
+        json={"height_cm": 178.5, "birthday": birthday},
     )
     assert resp.status_code == 200
     data = resp.json()
     assert data["height_cm"] == 178.5
+    assert data["birthday"] == birthday
     assert data["age"] == 32
 
     resp = client.get("/users/me", headers=auth_headers(token))
@@ -72,12 +76,10 @@ def test_patch_me_profile(client):
     assert resp.json()["height_cm"] == 178.5
     assert resp.json()["age"] == 32
 
-    resp = client.patch(
+    future = client.patch(
         "/users/me",
         headers=auth_headers(token),
-        json={"age": 33},
+        json={"birthday": (date.today() + timedelta(days=1)).isoformat()},
     )
-    assert resp.status_code == 200
-    assert resp.json()["height_cm"] == 178.5
-    assert resp.json()["age"] == 33
+    assert future.status_code == 422
 

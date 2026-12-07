@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
@@ -90,6 +91,18 @@ def test_delete_weight(client):
 
     missing = client.delete(f"/weight/{created['id']}", headers=auth_headers(token))
     assert missing.status_code == 404
+
+
+def test_weight_date_cannot_be_in_the_future(client):
+    register_user(client, email="futurewt@example.com", password="123456")
+    token = login_user(client, email="futurewt@example.com", password="123456")
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    created = client.post(
+        "/weight",
+        headers=auth_headers(token),
+        json={"weight": "80.00", "date": tomorrow},
+    )
+    assert created.status_code == 422
 
 
 def test_weight_requires_auth(client):
