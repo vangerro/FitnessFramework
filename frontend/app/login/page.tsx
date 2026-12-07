@@ -14,12 +14,14 @@ import FormButton from "../../components/Forms/FormButton";
 type LoginPayload = {
   email: string;
   password: string;
+  remember: boolean;
 };
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
 
   useEffect(() => {
     const token = getToken();
@@ -32,7 +34,7 @@ export default function LoginPage() {
       return res.data as { access_token: string };
     },
     onSuccess: (data) => {
-      setToken(data.access_token);
+      setToken(data.access_token, remember);
       router.replace("/tracking");
     },
   });
@@ -45,7 +47,7 @@ export default function LoginPage() {
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          mutation.mutate({ email: email.trim(), password });
+          mutation.mutate({ email: email.trim(), password, remember });
         }}
       >
         <TextField
@@ -69,6 +71,15 @@ export default function LoginPage() {
         {mutation.isError ? (
           <p className="text-sm text-red-300">{getApiErrorMessage(mutation.error)}</p>
         ) : null}
+
+        <label className="flex items-center gap-2 text-sm text-zinc-200">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(event) => setRemember(event.target.checked)}
+          />
+          Stay logged in
+        </label>
 
         <FormButton
           type="submit"

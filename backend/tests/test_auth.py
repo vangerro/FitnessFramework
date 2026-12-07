@@ -48,6 +48,33 @@ def test_register_duplicate_email(client):
     assert response.status_code == 400
 
 
+def test_stay_logged_in_lasts_thirty_days(client):
+    from datetime import datetime, timedelta, timezone
+
+    import jwt
+
+    from app.config import settings
+
+    client.post(
+        "/auth/register",
+        json={"email": "remember@example.com", "password": "123456"},
+    )
+    response = client.post(
+        "/auth/login",
+        json={"email": "remember@example.com", "password": "123456", "remember": True},
+    )
+    assert response.status_code == 200
+    payload = jwt.decode(
+        response.json()["access_token"],
+        settings.SECRET_KEY,
+        algorithms=["HS256"],
+    )
+    expires = datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
+    remaining = expires - datetime.now(timezone.utc)
+    assert remaining > timedelta(days=29)
+    assert remaining < timedelta(days=31)
+
+
 def test_login_success(client):
     client.post(
         "/auth/register",

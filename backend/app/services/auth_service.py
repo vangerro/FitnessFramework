@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.models.user import User
@@ -24,5 +26,6 @@ def authenticate_user(db: Session, email: str, password: str):
         return None
     return user
 
-def login_access_token(user: User):
-    return create_access_token({"sub": str(user.id)})
+def login_access_token(user: User, *, remember: bool = True):
+    lifetime = timedelta(days=30) if remember else timedelta(hours=12)
+    return create_access_token({"sub": str(user.id)}, expires_delta=lifetime)

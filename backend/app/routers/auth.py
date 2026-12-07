@@ -40,5 +40,5 @@ def login(form_data: UserLogin, db: Session = Depends(get_db)):
     user = authenticate_user(db, email=form_data.email, password=form_data.password)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-    token = login_access_token(user)
+    token = login_access_token(user, remember=form_data.remember)
     return {"access_token": token, "token_type": "bearer"}

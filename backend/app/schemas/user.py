@@ -52,6 +52,7 @@ class UserProfileUpdate(BaseModel):
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+    remember: bool = True
 
     @field_validator("email")
     @classmethod
