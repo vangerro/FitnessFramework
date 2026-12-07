@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.dates import PastOrToday
+
 
 class TrackedSetIn(BaseModel):
     reps: int = Field(ge=1, le=100)
@@ -24,7 +26,7 @@ class TrackedExerciseIn(BaseModel):
 
 class WorkoutCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    date: date
+    date: PastOrToday
     exercises: list[TrackedExerciseIn] = Field(min_length=1, max_length=30)
 
     @field_validator("name")
@@ -127,7 +129,7 @@ class LoggedExerciseIn(BaseModel):
 
 
 class DaySessionCreate(BaseModel):
-    date: date
+    date: PastOrToday
     exercises: list[LoggedExerciseIn] = Field(min_length=1, max_length=20)
 
 

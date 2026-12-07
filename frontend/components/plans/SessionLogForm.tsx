@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 
 import { api } from "../../lib/api";
 import { getApiErrorMessage } from "../../lib/api-error";
-import { todayIsoDate } from "../../lib/today";
+import { isOnOrBeforeToday, todayIsoDate } from "../../lib/today";
 import FormButton from "../Forms/FormButton";
 import TextField from "../Forms/TextField";
 import ExerciseSetFields from "./ExerciseSetFields";
@@ -47,7 +47,7 @@ export default function SessionLogForm({
   const [actuals, setActuals] = useState(() => actualsFromDay(day, session));
 
   const canSave = useMemo(() => {
-    if (!date || actuals.length === 0) return false;
+    if (!isOnOrBeforeToday(date) || actuals.length === 0) return false;
     return actuals.every(
       (exercise) =>
         exercise.sets.length > 0 &&
@@ -90,6 +90,7 @@ export default function SessionLogForm({
       <TextField
         label="Date"
         type="date"
+        max={todayIsoDate()}
         value={date}
         onChange={(event) => setDate(event.target.value)}
         required

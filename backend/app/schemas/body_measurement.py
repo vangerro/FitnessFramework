@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.dates import PastOrToday
+
 MEASUREMENT_FIELDS = ("chest", "waist", "arms", "shoulder", "legs", "calves")
 
 
@@ -13,7 +15,7 @@ class BodyMeasurementCreate(BaseModel):
     shoulder: Decimal | None = Field(default=None, ge=0, le=300)
     legs: Decimal | None = Field(default=None, ge=0, le=300)
     calves: Decimal | None = Field(default=None, ge=0, le=300)
-    date: date
+    date: PastOrToday
 
     @model_validator(mode="after")
     def require_one_measurement(self):

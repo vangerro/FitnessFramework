@@ -3,10 +3,12 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
 
+from app.core.dates import PastOrToday
+
 
 class WeightCreate(BaseModel):
     weight: Decimal
-    date: date
+    date: PastOrToday
 
 
 class WeightOut(BaseModel):

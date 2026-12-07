@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import inspect, text
 
-from app.core.database import engine
+from app.core.database import SessionLocal, engine
 from app.db.base import Base
 from app.routers import auth, users, weight, body_measurement, workouts, trainer
 
@@ -27,6 +27,7 @@ def _ensure_workout_tracking_schema() -> None:
     """Create new workout-tracking tables and backfill required workout columns."""
     _import_models()
     Base.metadata.create_all(bind=engine)
+    _ensure_user_birthday()
 
     inspector = inspect(engine)
     statements: list[str] = []
@@ -64,6 +65,17 @@ def _ensure_workout_tracking_schema() -> None:
     with engine.begin() as connection:
         for statement in statements:
             connection.execute(text(statement))
+
+
+def _ensure_user_birthday() -> None:
+    inspector = inspect(engine)
+    if "users" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("users")}
+    if "birthday" in columns:
+        return
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE users ADD COLUMN birthday DATE"))
 
 
 def _ensure_measurement_columns(inspector, statements: list[str]) -> None:
@@ -118,12 +130,33 @@ def _rebuild_sqlite_measurements(columns: dict) -> None:
         connection.execute(text("CREATE INDEX IF NOT EXISTS ix_body_measurements_id ON body_measurements (id)"))
 
 
+def _ensure_one_account_per_email() -> None:
+    _import_models()
+    if "users" not in inspect(engine).get_table_names():
+        return
+    from app.services.account_identity import merge_case_duplicate_users
+
+    db = SessionLocal()
+    try:
+        merge_case_duplicate_users(db)
+    finally:
+        db.close()
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email_lower "
+                "ON users (lower(email))"
+            )
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _ensure_workout_tracking_schema()
     if os.getenv("AUTO_CREATE_SCHEMA", "").lower() in ("1", "true", "yes"):
         _import_models()
         Base.metadata.create_all(bind=engine)
+    _ensure_one_account_per_email()
     yield
 
 

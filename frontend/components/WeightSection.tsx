@@ -14,10 +14,11 @@ import {
 
 import { api } from "../lib/api";
 import { getApiErrorMessage } from "../lib/api-error";
-import { todayIsoDate } from "../lib/today";
-import TextField from "./Forms/TextField";
-import NumberField from "./Forms/NumberField";
+import { isOnOrBeforeToday, todayIsoDate } from "../lib/today";
 import FormButton from "./Forms/FormButton";
+import NumberField from "./Forms/NumberField";
+import ScaleWeighIn from "./ScaleWeighIn";
+import TextField from "./Forms/TextField";
 
 type WeightOut = { id: number; weight: string | number; date: string };
 
@@ -55,6 +56,7 @@ function WeightEntryEditor({ entry, onClose }: { entry: WeightOut; onClose: () =
       <TextField
         label="Date"
         type="date"
+        max={todayIsoDate()}
         value={date}
         onChange={(e) => setDate(e.target.value)}
         required
@@ -64,7 +66,7 @@ function WeightEntryEditor({ entry, onClose }: { entry: WeightOut; onClose: () =
           type="submit"
           className="!w-auto"
           loading={updateMutation.isPending}
-          disabled={weight === "" || !date}
+          disabled={weight === "" || !isOnOrBeforeToday(date)}
         >
           Update
         </FormButton>
@@ -132,6 +134,7 @@ export default function WeightSection({
   return (
     <div>
       <h2 className="mb-4 text-lg font-medium">{title}</h2>
+      <ScaleWeighIn />
 
       <div className="grid gap-6 md:grid-cols-2">
         <div className="rounded border border-zinc-800 bg-zinc-900 p-4">
@@ -157,6 +160,7 @@ export default function WeightSection({
             <TextField
               label="Date"
               type="date"
+              max={todayIsoDate()}
               value={date}
               onChange={(e) => setDate(e.target.value)}
               required
@@ -164,7 +168,7 @@ export default function WeightSection({
             <FormButton
               type="submit"
               loading={addMutation.isPending}
-              disabled={weight === "" || !date}
+              disabled={weight === "" || !isOnOrBeforeToday(date)}
             >
               Add
             </FormButton>

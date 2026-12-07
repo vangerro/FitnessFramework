@@ -100,58 +100,68 @@ export default function WeekReviewCard({
           No sessions this week. Open a plan day and log the weights you lifted.
         </p>
       ) : (
-        <div className="mt-4 space-y-4">
-          {review.days.map((day) => (
-            <div key={day.day_id} className="space-y-3">
+        <div className="mt-4 space-y-3">
+          {review.days.map((day) => {
+            const showActions = editable && day.plan_id != null;
+            return (
+            <div key={day.day_id} className="rounded border border-zinc-800 bg-zinc-950 p-3">
               <p className="text-sm font-medium text-zinc-100">
                 Day: {day.day_name}
                 {day.plan_name ? ` · ${day.plan_name}` : ""}
               </p>
+              <div className="mt-3 space-y-3">
               {day.sessions.map((session) => {
                 const editingSession = editingSessionId === session.session_id;
                 const deletingSession =
                   deleteSession.isPending && deleteSession.variables?.sessionId === session.session_id;
                 return (
-                  <div key={session.session_id} className="space-y-2">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm text-zinc-300">{session.date}</p>
-                      {editable && day.plan_id != null ? (
-                        <div className="flex shrink-0 gap-3">
-                          <button
-                            type="button"
-                            className="text-xs text-zinc-300 hover:text-white"
-                            onClick={() => {
-                              setEditingExerciseKey(null);
-                              setEditingSessionId(editingSession ? null : session.session_id);
-                            }}
-                          >
-                            {editingSession ? "Close" : "Edit"}
-                          </button>
-                          <button
-                            type="button"
-                            className="text-xs text-red-300 hover:text-red-200"
-                            disabled={deletingSession}
-                            onClick={() => {
-                              if (!window.confirm("Delete this logged session?")) return;
-                              deleteSession.mutate({
-                                planId: day.plan_id as number,
-                                dayId: day.day_id,
-                                sessionId: session.session_id,
-                              });
-                            }}
-                          >
-                            {deletingSession ? "Deleting..." : "Delete"}
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
+                  <div
+                    key={session.session_id}
+                    className={
+                      showActions
+                        ? "grid grid-cols-[minmax(0,1fr)_3.25rem_4.75rem] items-baseline gap-x-3 rounded border border-zinc-800 bg-zinc-900 p-3"
+                        : "grid grid-cols-1 rounded border border-zinc-800 bg-zinc-900 p-3"
+                    }
+                  >
+                    <p className="text-sm text-zinc-200">{session.date}</p>
+                    {showActions ? (
+                      <button
+                        type="button"
+                        className="text-right text-xs text-zinc-300 hover:text-white"
+                        onClick={() => {
+                          setEditingExerciseKey(null);
+                          setEditingSessionId(editingSession ? null : session.session_id);
+                        }}
+                      >
+                        {editingSession ? "Close" : "Edit"}
+                      </button>
+                    ) : null}
+                    {showActions ? (
+                      <button
+                        type="button"
+                        className="text-right text-xs text-red-300 hover:text-red-200"
+                        disabled={deletingSession}
+                        onClick={() => {
+                          if (!window.confirm("Delete this logged session?")) return;
+                          deleteSession.mutate({
+                            planId: day.plan_id as number,
+                            dayId: day.day_id,
+                            sessionId: session.session_id,
+                          });
+                        }}
+                      >
+                        {deletingSession ? "Deleting..." : "Delete"}
+                      </button>
+                    ) : null}
                     {editingSession && day.plan_id != null ? (
-                      <SessionEditor
-                        planId={day.plan_id}
-                        dayId={day.day_id}
-                        session={session}
-                        onClose={() => setEditingSessionId(null)}
-                      />
+                      <div className="col-span-full">
+                        <SessionEditor
+                          planId={day.plan_id}
+                          dayId={day.day_id}
+                          session={session}
+                          onClose={() => setEditingSessionId(null)}
+                        />
+                      </div>
                     ) : null}
                     {session.exercises.map((exercise) => {
                       const key = `${session.session_id}-${exercise.exercise_id}`;
@@ -192,8 +202,10 @@ export default function WeekReviewCard({
                   </div>
                 );
               })}
+              </div>
             </div>
-          ))}
+            );
+          })}
           {deleteSession.isError ? (
             <p className="text-sm text-red-300">{getApiErrorMessage(deleteSession.error)}</p>
           ) : null}

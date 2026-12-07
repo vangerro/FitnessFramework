@@ -12,7 +12,7 @@ import {
   type CircumferenceEntry,
   type CircumferenceKey,
 } from "../lib/measurements";
-import { todayIsoDate } from "../lib/today";
+import { isOnOrBeforeToday, todayIsoDate } from "../lib/today";
 import CircumferenceChart from "./CircumferenceChart";
 import TextField from "./Forms/TextField";
 import NumberField from "./Forms/NumberField";
@@ -108,6 +108,7 @@ function MeasurementEntryEditor({
       <TextField
         label="Date"
         type="date"
+        max={todayIsoDate()}
         value={date}
         onChange={(event) => setDate(event.target.value)}
         required
@@ -117,7 +118,7 @@ function MeasurementEntryEditor({
           type="submit"
           className="!w-auto"
           loading={updateMutation.isPending}
-          disabled={!hasValue(values) || !date}
+          disabled={!hasValue(values) || !isOnOrBeforeToday(date)}
         >
           Update
         </FormButton>
@@ -193,6 +194,7 @@ export default function MeasurementsSection({
             <TextField
               label="Date"
               type="date"
+              max={todayIsoDate()}
               value={date}
               onChange={(event) => setDate(event.target.value)}
               required
@@ -200,7 +202,7 @@ export default function MeasurementsSection({
             <FormButton
               type="submit"
               loading={addMutation.isPending}
-              disabled={!hasValue(values) || !date}
+              disabled={!hasValue(values) || !isOnOrBeforeToday(date)}
             >
               Add
             </FormButton>

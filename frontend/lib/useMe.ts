@@ -6,6 +6,7 @@ export type UserMe = {
   id: number;
   email: string;
   height_cm: number | null;
+  birthday: string | null;
   age: number | null;
   trainer_username: string | null;
   display_name: string | null;

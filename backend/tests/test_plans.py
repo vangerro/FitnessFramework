@@ -127,6 +127,25 @@ def test_log_day_and_week_review(client: TestClient):
     assert [item["reps"] for item in bench["sets"]] == [8, 6]
 
 
+def test_session_date_cannot_be_in_the_future(client: TestClient):
+    register_user(client, email="future-session@example.com", password="123456")
+    token = login_user(client, email="future-session@example.com", password="123456")
+    plan = client.post("/workouts/plans", headers=auth_headers(token), json=plan_payload()).json()
+    day = plan["days"][0]
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    logged = client.post(
+        f"/workouts/plans/{plan['id']}/days/{day['id']}/sessions",
+        headers=auth_headers(token),
+        json={
+            "date": tomorrow,
+            "exercises": [
+                {"exercise_id": day["exercises"][0]["id"], "sets": [{"reps": 8, "weight": "60"}]}
+            ],
+        },
+    )
+    assert logged.status_code == 422
+
+
 def test_update_and_delete_day_session(client: TestClient):
     register_user(client, email="session-edit@example.com", password="123456")
     token = login_user(client, email="session-edit@example.com", password="123456")

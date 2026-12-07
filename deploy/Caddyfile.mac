@@ -1,0 +1,4 @@
+# HTTPS on this Mac, in front of the dev app on port 3000.
+fitness-framework.com {
+	reverse_proxy host.docker.internal:3000
+}
